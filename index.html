@@ -2600,9 +2600,10 @@ S.det = null; S.detFull = {}; S.recUnits = {};
 /* ---------------------------------------------------------------- Claude connector snapshot (v58)
    The hap-update Worker's MCP connector (marketiq_* tools) answers from a snapshot this page uploads once derive() and the
    property records are in: statuses, matched sales, caps and the weekly NEW / new-info tags exactly as the page shows them.
-   Uploaded when the data files or records changed, or once a day; only with the default 180-day shelf life (someone's own
-   shelf setting would change every status). The Worker refuses a snapshot built from older files than it holds. */
-var SNAP_VER = "m1";
+   Uploaded when the data files or records changed, or once a day. Statuses always use the default 180-day shelf life: someone
+   with their own shelf setting gets a quiet re-derive at 180 for the build, then their setting back (nothing on screen changes).
+   The Worker refuses a snapshot built from older files than it holds. */
+var SNAP_VER = "m1", ACTIVE_SNAP = 180;
 function snapNum(v) { return v == null || v === "" || !isFinite(+v) ? null : +v; }
 function snapR(v, d) { return v == null || !isFinite(v) ? null : +(+v).toFixed(d); }
 function snapClean(o) { Object.keys(o).forEach(function (k) { if (o[k] == null || o[k] === "" || (Array.isArray(o[k]) && !o[k].length)) delete o[k]; }); return o; }
@@ -2660,18 +2661,21 @@ function snapS(s) {
     search: [s.name, s.address, s.city, s.state, s.buyer, s.seller, s.brokerCo, s.brokerAgent, s.buyerBroker, s.portfolio, o && o.name, s.notes].filter(Boolean).join(" ").toLowerCase().slice(0, 3500)};
 }
 async function miqSnapSync() {
-  if (miqSnapSync.busy || !S.det || !S.det.byId || S.shelf !== 180 || !S.L.length) return;
+  if (miqSnapSync.busy || !S.det || !S.det.byId || !S.L.length) return;
   miqSnapSync.busy = true;
   try {
     var st = await apiGet("/marketiq/snapshot/status?v=" + SNAP_VER);
     if (st.current) return;
-    var L = S.L.filter(function (o) { return !o.hidden; }).map(snapL), SA = S.sales.map(snapS);
+    var keep = S.shelf, L, SA;
+    if (keep !== ACTIVE_SNAP) { S.shelf = ACTIVE_SNAP; derive(); }
+    try { L = S.L.filter(function (o) { return !o.hidden; }).map(snapL); SA = S.sales.map(snapS); }
+    finally { if (keep !== ACTIVE_SNAP) { S.shelf = keep; derive(); } }
     var b = await apiPost("/marketiq/snapshot/begin", {v: SNAP_VER, nl: L.length, ns: SA.length, files: S.manifest, loaded: S.det.loaded});
     if (b.skip) return;
     var send = async function (kind, rows, per) { for (var i = 0; i < rows.length; i += per) await apiPost("/marketiq/snapshot/rows", {gen: b.gen, kind: kind, rows: rows.slice(i, i + per)}); };
     await send("l", L, 150); await send("s", SA, 400);
-    await apiPost("/marketiq/snapshot/commit", {gen: b.gen, meta: {week_start: S.wk0, shelf: S.shelf, added_this_week: S.L.filter(function (o) { return o._newL; }).length, new_info_this_week: S.goldL || 0,
-      last_import: S.newImp ? {at: S.newImp.at, by: String(S.newImp.by || "").split("@")[0], label: S.newImp.label, added: S.newImp.added} : null}});
+    await apiPost("/marketiq/snapshot/commit", {gen: b.gen, meta: {week_start: S.wk0, shelf: ACTIVE_SNAP, added_this_week: S.L.filter(function (o) { return o._newL; }).length, new_info_this_week: S.goldL || 0,
+      shelf_note: "statuses use the default 180-day shelf life", last_import: S.newImp ? {at: S.newImp.at, by: String(S.newImp.by || "").split("@")[0], label: S.newImp.label, added: S.newImp.added} : null}});
   } catch (e) { if (window.console) console.warn("MarketIQ connector snapshot:", e.message); }
   finally { miqSnapSync.busy = false; }
 }
