@@ -995,7 +995,7 @@ body.map-moving #vMap .fbar,body.map-moving .mv-side,body.map-moving header,body
   <div class="brand">
     <div class="glyph" title="Greysteel MarketIQ"><svg viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="gqh" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5ac8fa"/><stop offset=".55" stop-color="#0a84ff"/><stop offset="1" stop-color="#5e5ce6"/></linearGradient></defs><rect width="32" height="32" fill="url(#gqh)"/><rect x="8" y="17.5" width="4" height="7.5" rx="2" fill="#fff" opacity=".7"/><rect x="14" y="12.5" width="4" height="12.5" rx="2" fill="#fff" opacity=".88"/><rect x="20" y="7" width="4" height="18" rx="2" fill="#fff"/></svg></div>
     <span class="brand-page" data-brand>MarketIQ</span>
-    <span id="verBadge" title="Page version">v57</span>
+    <span id="verBadge" title="Page version">v58</span>
   </div>
   <nav class="tabs segnav"><span class="seg-ind" id="segInd"></span>
     <button class="tab active" data-view="map" title="Shortcut: 1"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg><span class="tl">Map</span></button>
@@ -1355,7 +1355,9 @@ async function boot() {
   $("boot").hidden = true;
   loadDetails();
   var h = (location.hash || "").replace("#", "");
-  setView(["map", "dash", "new", "table", "sales"].indexOf(h) > -1 ? h : "map");
+  var qp = new URLSearchParams(location.search), ql = qp.get("l"), qs = qp.get("s");   /* links from the Claude connector */
+  setView(qs && S.saleById[qs] ? "sales" : ["map", "dash", "new", "table", "sales"].indexOf(h) > -1 ? h : "map");
+  if (ql && S.byId[ql]) openListing(ql); else if (qs && S.saleById[qs]) openSale(qs);
   setInterval(poll, 20000);
 }
 async function poll() {
@@ -2595,10 +2597,89 @@ var DET_ST = {"Queued": "Its OM is in Box and queued to be read.", "No Box files
 var BOXF = "https://greysteel.app.box.com/file/", BOXD = "https://greysteel.app.box.com/folder/";
 S.det = null; S.detFull = {}; S.recUnits = {};
 
+/* ---------------------------------------------------------------- Claude connector snapshot (v58)
+   The hap-update Worker's MCP connector (marketiq_* tools) answers from a snapshot this page uploads once derive() and the
+   property records are in: statuses, matched sales, caps and the weekly NEW / new-info tags exactly as the page shows them.
+   Uploaded when the data files or records changed, or once a day; only with the default 180-day shelf life (someone's own
+   shelf setting would change every status). The Worker refuses a snapshot built from older files than it holds. */
+var SNAP_VER = "m1";
+function snapNum(v) { return v == null || v === "" || !isFinite(+v) ? null : +v; }
+function snapR(v, d) { return v == null || !isFinite(v) ? null : +(+v).toFixed(d); }
+function snapClean(o) { Object.keys(o).forEach(function (k) { if (o[k] == null || o[k] === "" || (Array.isArray(o[k]) && !o[k].length)) delete o[k]; }); return o; }
+function snapRec(o) {
+  var d = o._det; if (!d) return null;
+  var mix = recMix(d);
+  return snapClean({read_from: d.manual ? "entered by hand in MarketIQ" : d.kind === "gs" ? "Greysteel underwriting model" : "the OM", level: d.level_label,
+    occupancy_pct: snapNum(d.occ), avg_in_place_rent: snapNum(d.rent), market_rent: snapNum(d.ach), class: d.cls, units: snapNum(d.units), year_built: snapNum(d.yb), renovated: snapNum(d.yr),
+    affordability: d.aff ? d.aff_type || "Affordable" : null, amenities: d.amenities ? String(d.amenities).slice(0, 800) : null, owner: d.owner_full || d.owner, management: d.mgr,
+    unit_mix: mix ? mix.slice(0, 30).map(function (r) { return snapClean({type: r.t, units: r.n, avg_sf: snapNum(r.sf), in_place_rent: snapNum(r.rent != null ? r.rent : r.ctr), market_rent: snapNum(r.mkt)}); }) : null,
+    t12_egi: snapNum(d.egi || d.printed_egi), t12_opex: snapNum(d.total), t12_noi: snapNum(d.noi || d.printed_noi), noi_per_our_om: snapNum(d.om_noi), pro_forma_noi: snapNum(d.pf_noi || d.om_pf_noi),
+    statement_period: d.period, portfolio_record: detPort(o, d) ? "covers " + d.units + " units against " + o.units + " for this listing, so its NOI is not this listing's T-12" : null,
+    edited_in_marketiq: d._red ? Object.keys(d._red) : null});
+}
+function snapL(o) {
+  var s = o._sale, firm = o.firm || firmOf(o.brokerCo) || "", yb = snapNum(o.yearBuilt) || (o._det && snapNum(o._det.yb));
+  var sum = snapClean({name: o.name, address: o.address, city: o.city, state: o.state, units: o.land ? null : snapNum(o.units), land_or_development: o.land ? true : null, year_built: yb,
+    status: o._status, status_set_by_hand: o.status ? true : null, source: o.gs ? "Greysteel listing" : "external listing", firm: firm, broker: o.broker,
+    on_market: o.onMarket, days_on_market: o._status === "Active" ? o._days : null, asking: snapNum(o._ask), asking_from_costar: o._askSrc ? true : null, price_per_unit: o._ppu ? Math.round(o._ppu) : null,
+    t12_noi: snapNum(o._noiE), noi_source: o._noiE ? (o.noi ? "the listing" : o._noiSrc === "model" ? "Greysteel's model" : "the OM") : null, cap_at_ask: snapR(o._capAsk, 4),
+    closed: s ? snapClean({date: s.date, price: snapNum(s.price), vs_ask: o._noSpr ? null : snapR(o._spread, 4), days_to_close: snapNum(o._dtc), cap_at_close: snapR(o._capClose, 4), vs_ask_left_out: o._noSpr || null}) : null,
+    under_contract_per_costar: o._uc && !s ? true : null, added_this_week: o._newL ? true : null, new_info_this_week: o._gold || null});
+  var det = Object.assign({}, sum, snapClean({broker_company: o.brokerCo, client_contact: o.clientContact, client_company: o.clientCo, om_link: o.om, dd_folder: o.dd, final_pdf_folder: o.pdf,
+    notes: o.notes ? String(o.notes).slice(0, 3000) : null, portfolio_noi: o._noiPort ? {noi: o._noiPort.noi, units: o._noiPort.units} : null,
+    costar_sales: o._sales.map(function (x) {
+      return snapClean({id: x.id, date: x.date, price: snapNum(x.price), units: snapNum(x.units), buyer: x.buyer, seller: x.seller,
+        matched: x._how === "manual" ? "linked by hand" : ({address: "by address", name: "by name", near: "same spot, size and firm", deal: "same CoStar deal"}[x._why] || "automatically"),
+        re_marketed: x._remkt ? true : null, non_market: x.nonArms || null});
+    }),
+    under_contract_per_costar: o._uc ? snapClean({id: o._uc.id, status: o._uc.pendingStatus || "Under Contract", costar_asking: snapNum(o._uc.csAsking), days_on_market: snapNum(o._uc.daysOnMkt)}) : null,
+    other_listings_of_building: o._prev.map(function (x) { return snapClean({id: x.id, name: x.name, on_market: x.onMarket, firm: x.firm || x.brokerCo, asking: snapNum(x._ask), status: x._status}); }),
+    property_record: snapRec(o),
+    edited: Object.keys(o._ed || {}).map(function (k) { return {field: k, by: String(o._ed[k].by || "").split("@")[0], on: String(o._ed[k].at || "").slice(0, 10)}; })}));
+  return {id: o.id, state: o.state, status: o._status, gs: o.gs ? 1 : 0, units: o.land ? null : snapNum(o.units), om: o.onMarket || null, ask: snapNum(o._ask), ppu: o._ppu ? Math.round(o._ppu) : null, noi: snapNum(o._noiE),
+    cap_ask: snapR(o._capAsk, 5), firm: firm || null, broker: o.broker || null, yb: yb, sold: s ? s.date : null, price: s ? snapNum(s.price) : null, spread: o._noSpr ? null : snapR(o._spread, 5),
+    cap_close: snapR(o._capClose, 5), dtc: snapNum(o._dtc), isnew: o._newL ? 1 : 0, rec: o._det && o._det.id ? o._det.id : null, summary: sum, detail: det,
+    search: [o.name, o.address, o.city, o.state, firm, o.brokerCo, o.broker, o.clientContact, o.clientCo, o.notes, o._det && o._det.name].filter(Boolean).join(" ").toLowerCase().slice(0, 5000)};
+}
+function snapS(s) {
+  var o = s._link || s._ucOf, f = fv(s, "s");
+  var sum = snapClean({name: s.name && s.name !== s.address ? s.name : null, address: s.address, city: s.city, state: s.state,
+    sale_date: s.pending ? null : s.date, under_contract: s.pending ? (s.pendingStatus || "Under Contract") : null,
+    price: snapNum(s.price), units: snapNum(s.units), price_per_unit: s._ppu ? Math.round(s._ppu) : null, costar_cap_rate_pct: snapNum(s.cap),
+    buyer: s.buyer, seller: s.seller, listing_broker: [s.brokerCo, s.brokerAgent].filter(Boolean).join(" · "), buyers_broker: s.buyerBroker,
+    year_built: snapNum(s.yearBuilt), class: s.bldgClass, building_sf: snapNum(s.sf), costar_asking: snapNum(s.csAsking), costar_days_on_market: snapNum(s.daysOnMkt),
+    portfolio: s.portfolio || (s.multiN ? "one of " + s.multiN + " buildings in this CoStar sale (price is CoStar's allocation)" : null), non_market: s.nonArms || null, sale_condition: s.cond,
+    listing: o ? snapClean({id: o.id, name: o.name, firm: o.firm || o.brokerCo, on_market: o.onMarket, asking: snapNum(o._ask), greysteel: o.gs ? true : null,
+      vs_ask: s._link && !o._noSpr && !s._remkt ? snapR(o._spread, 4) : null, relation: s._link ? "closed this listing" : "puts this listing under contract", re_marketed: s._remkt ? true : null}) : null,
+    resale_of: s._resaleOf ? {id: s._resaleOf.id, name: s._resaleOf.name} : null,
+    new_in_last_import: s._new ? true : null,
+    source: s.src === "loanid" ? "LoanID CoStar export" : s.src === "topa" ? "TOPA Tracker comps" : /^costar:/.test(s.src || "") ? "CoStar export " + s.src.slice(7) : s.src,
+    notes: s.notes ? String(s.notes).slice(0, 600) : null});
+  return {id: s.id, state: s.state, date: s.pending ? null : s.date || null, price: snapNum(s.price), units: snapNum(s.units), ppu: s._ppu ? Math.round(s._ppu) : null, pending: s.pending ? 1 : 0,
+    lid: o ? o.id : null, buyer: s.buyer || null, firm: f.firm || null, yb: snapNum(s.yearBuilt) || (o && snapNum(o.yearBuilt)), nonmkt: s.nonArms ? 1 : 0, isnew: s._new ? 1 : 0, summary: sum,
+    search: [s.name, s.address, s.city, s.state, s.buyer, s.seller, s.brokerCo, s.brokerAgent, s.buyerBroker, s.portfolio, o && o.name, s.notes].filter(Boolean).join(" ").toLowerCase().slice(0, 3500)};
+}
+async function miqSnapSync() {
+  if (miqSnapSync.busy || !S.det || !S.det.byId || S.shelf !== 180 || !S.L.length) return;
+  miqSnapSync.busy = true;
+  try {
+    var st = await apiGet("/marketiq/snapshot/status?v=" + SNAP_VER);
+    if (st.current) return;
+    var L = S.L.filter(function (o) { return !o.hidden; }).map(snapL), SA = S.sales.map(snapS);
+    var b = await apiPost("/marketiq/snapshot/begin", {v: SNAP_VER, nl: L.length, ns: SA.length, files: S.manifest, loaded: S.det.loaded});
+    if (b.skip) return;
+    var send = async function (kind, rows, per) { for (var i = 0; i < rows.length; i += per) await apiPost("/marketiq/snapshot/rows", {gen: b.gen, kind: kind, rows: rows.slice(i, i + per)}); };
+    await send("l", L, 150); await send("s", SA, 400);
+    await apiPost("/marketiq/snapshot/commit", {gen: b.gen, meta: {week_start: S.wk0, shelf: S.shelf, added_this_week: S.L.filter(function (o) { return o._newL; }).length, new_info_this_week: S.goldL || 0,
+      last_import: S.newImp ? {at: S.newImp.at, by: String(S.newImp.by || "").split("@")[0], label: S.newImp.label, added: S.newImp.added} : null}});
+  } catch (e) { if (window.console) console.warn("MarketIQ connector snapshot:", e.message); }
+  finally { miqSnapSync.busy = false; }
+}
+function miqSnapSoon(ms) { clearTimeout(miqSnapSoon.t); miqSnapSoon.t = setTimeout(miqSnapSync, ms || 15000); }
 async function loadDetails() {
   try {
     var j = await apiGet("/marketiq/details");
-    S.det = indexDetails(j); attachDetails();
+    S.det = indexDetails(j); attachDetails(); miqSnapSoon(4000);
     if (S.view !== "map") render(true);   /* NOI / caps from the records show in the table, closings and dashboard */
   } catch (e) { S.det = {err: e.message}; }
   if (S.drawer && S.drawer.kind === "l" && !$("drB").querySelector("input:focus,textarea:focus,select:focus")) openListing(S.drawer.id, true);
@@ -3247,7 +3328,7 @@ async function saveOps(ops, what) {
   try {
     var j = await apiPost("/marketiq/edit", {ops: ops});
     S.raw.overlay = j.overlay; if (j.sha) S.manifest["overlay.json"] = j.sha;
-    $("syncDot").className = ""; derive(); render(true); recRefresh();
+    $("syncDot").className = ""; derive(); render(true); recRefresh(); miqSnapSoon();
     toast("Saved");
   } catch (e) { $("syncDot").className = "err"; toast("Could not save: " + e.message, true); if (S.drawer) render(true); recRefresh(); }
 }
@@ -3444,7 +3525,7 @@ async function addListings(vals, message, event, src) {
       var j = await apiPost("/marketiq/commit", {message: message, event: event, files: [
         {path: "listings.json", content: utf8b64(rowsText("listings", all)), base: S.manifest["listings.json"] || null},
         {path: "imports.json", content: utf8b64(JSON.stringify({imports: imps}, null, 1) + "\n"), base: S.manifest["imports.json"] || null}]});
-      Object.assign(S.manifest, j.files); S.raw.listings = all; S.raw.imports = imps;
+      Object.assign(S.manifest, j.files); S.raw.listings = all; S.raw.imports = imps; miqSnapSoon();
       derive(); render(true);
       return fresh.length;
     } catch (e) {
@@ -3749,7 +3830,7 @@ async function addSales(rows, fname, drop) {
       var j = await apiPost("/marketiq/commit", {message: "CoStar import: " + fname + " (" + fresh.length + " sales)", event: "listings:sales_import", files: [
         {path: "sales.json", content: utf8b64(rowsText("sales", all, {sources: srcNext})), base: S.manifest["sales.json"] || null},
         {path: "imports.json", content: utf8b64(JSON.stringify({imports: imps}, null, 1) + "\n"), base: S.manifest["imports.json"] || null}]});
-      Object.assign(S.manifest, j.files); S.raw.sales = all; S.raw.salesSrc = srcNext; S.raw.imports = imps; derive(); render(true);
+      Object.assign(S.manifest, j.files); S.raw.sales = all; S.raw.salesSrc = srcNext; S.raw.imports = imps; derive(); render(true); miqSnapSoon();
       return;
     } catch (e) {
       if (e.status !== 409) throw e;
