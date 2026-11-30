@@ -995,7 +995,7 @@ body.map-moving #vMap .fbar,body.map-moving .mv-side,body.map-moving header,body
   <div class="brand">
     <div class="glyph" title="Greysteel MarketIQ"><svg viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="gqh" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5ac8fa"/><stop offset=".55" stop-color="#0a84ff"/><stop offset="1" stop-color="#5e5ce6"/></linearGradient></defs><rect width="32" height="32" fill="url(#gqh)"/><rect x="8" y="17.5" width="4" height="7.5" rx="2" fill="#fff" opacity=".7"/><rect x="14" y="12.5" width="4" height="12.5" rx="2" fill="#fff" opacity=".88"/><rect x="20" y="7" width="4" height="18" rx="2" fill="#fff"/></svg></div>
     <span class="brand-page" data-brand>MarketIQ</span>
-    <span id="verBadge" title="Page version">v56</span>
+    <span id="verBadge" title="Page version">v57</span>
   </div>
   <nav class="tabs segnav"><span class="seg-ind" id="segInd"></span>
     <button class="tab active" data-view="map" title="Shortcut: 1"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg><span class="tl">Map</span></button>
@@ -1557,7 +1557,8 @@ function derive() {
   var nc = S.newL;   /* v54: the New Listings badge = listings added to MarketIQ this week (resets Sunday) */
   $("newCount").hidden = !nc; $("newCount").textContent = nc;
   S.newSales = S.sales.filter(function (s) { return s._new; }).length;
-  $("saleNewCount").hidden = !S.newSales; $("saleNewCount").textContent = S.newSales; $("saleNewCount").title = S.newSales ? newImpTxt() : "";
+  var nSold = S.sales.filter(function (s) { return s._new && !s.pending; }).length;
+  $("saleNewCount").hidden = !nSold; $("saleNewCount").textContent = nSold; $("saleNewCount").title = nSold ? nSold + " new sales. " + newImpTxt() : "";
 }
 function visibleL() { return S.L.filter(function (o) { return !o.hidden; }); }
 
@@ -2546,9 +2547,10 @@ function renderSales() {
       }).join("") + "</tr>";
     }).join("") + "</tbody>";
   $("sPager").innerHTML = pagerHtml(rows.length, S.sp);
-  var nb = $("sNewBtn"); nb.hidden = !S.newSales; if (!S.newSales) S.newOnly = false;
+  var nv = S.sales.filter(function (s) { return s._new && pass(s, "s", "sales"); }).length, uc = S.F.link === "uc";
+  var nb = $("sNewBtn"); nb.hidden = !nv && !S.newOnly; if (!S.newSales) S.newOnly = false;
   nb.classList.toggle("on", !!S.newOnly); nb.title = newImpTxt();
-  nb.innerHTML = '<i></i>' + (S.newOnly ? "Showing only the " + S.newSales + " new · show all" : S.newSales + " new from the last import (" + fmtDs(String(S.newImp.at).slice(0, 10)) + ")");
+  nb.innerHTML = '<i></i>' + (S.newOnly ? "Showing only the " + nv + " new" + (uc ? " under contract" : "") + " · show all" : nv + " new " + (uc ? "under contract" : nv === 1 ? "sale" : "sales") + " from the last import (" + fmtDs(String(S.newImp.at).slice(0, 10)) + ")");
 }
 function wireSales() {
   $("sNewBtn").onclick = function () { S.newOnly = !S.newOnly; S.sp = 0; renderSales(); };
