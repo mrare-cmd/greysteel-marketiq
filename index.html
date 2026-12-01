@@ -995,7 +995,7 @@ body.map-moving #vMap .fbar,body.map-moving .mv-side,body.map-moving header,body
   <div class="brand">
     <div class="glyph" title="Greysteel MarketIQ"><svg viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="gqh" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5ac8fa"/><stop offset=".55" stop-color="#0a84ff"/><stop offset="1" stop-color="#5e5ce6"/></linearGradient></defs><rect width="32" height="32" fill="url(#gqh)"/><rect x="8" y="17.5" width="4" height="7.5" rx="2" fill="#fff" opacity=".7"/><rect x="14" y="12.5" width="4" height="12.5" rx="2" fill="#fff" opacity=".88"/><rect x="20" y="7" width="4" height="18" rx="2" fill="#fff"/></svg></div>
     <span class="brand-page" data-brand>MarketIQ</span>
-    <span id="verBadge" title="Page version">v58</span>
+    <span id="verBadge" title="Page version">v59</span>
   </div>
   <nav class="tabs segnav"><span class="seg-ind" id="segInd"></span>
     <button class="tab active" data-view="map" title="Shortcut: 1"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg><span class="tl">Map</span></button>
@@ -1148,8 +1148,10 @@ function etDate(s) {   /* a timestamp's Eastern calendar date; plain dates pass 
   s = String(s || ""); if (!/T/.test(s)) return s.slice(0, 10);
   var d = new Date(s); return isNaN(d) ? s.slice(0, 10) : d.toLocaleDateString("en-CA", {timeZone: "America/New_York"});
 }
-var INFO_F = ["om", "dd", "pdf", "noi", "asking", "units", "yearBuilt", "address", "notes"];   /* edits that count as new information (gold) */
-var INFO_L = {om: "OM", dd: "Due diligence", pdf: "Final PDF", noi: "T-12 NOI", asking: "Asking price", units: "Units", yearBuilt: "Year built", address: "Address", notes: "Notes"};
+var INFO_F = ["om", "dd", "pdf", "noi", "asking", "units", "address", "notes"];   /* edits that count as new information (gold) */
+var INFO_L = {om: "OM", dd: "Due diligence", pdf: "Final PDF", noi: "T-12 NOI", asking: "Asking price", units: "Units", address: "Address", notes: "Notes"};
+/* v59 (Mason 2026-12-01): year built / renovated alone is NOT new information - never gold on its own */
+var INFO_SKIP = /^(year built|year renovated|built|yb|yr)\b/i, REC_SKIP = {yb: 1, yr: 1};
 function dnum(iso) { var m =/^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || "")); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : null; }
 function days(a, b) { var x = dnum(a), y = dnum(b); return x == null || y == null ? null : Math.round((y - x) / DAY); }
 function shift(iso, n) { return new Date(dnum(iso) + n * DAY).toISOString().slice(0, 10); }
@@ -1540,17 +1542,21 @@ function derive() {
   /* v54 (Mason 2026-11-30): NEW = added to MarketIQ this week (addedAt on or after Sunday, Eastern; resets every Sunday),
      whatever the date on market. GOLD = a listing already here that gained an OM or more information this week: the
      listing's infoAt / info (set by the tools when they attach a Box OM, financials or a property record), or a browser
-     edit of an information field (INFO_F) or of its property record (r/<id>) since Sunday. */
+     edit of an information field (INFO_F) or of its property record (r/<id>) since Sunday. v59: year built / renovated
+     never counts (INFO_SKIP, REC_SKIP). */
   S.wk0 = weekStart(today());
   var recEds = ((S.raw.overlay || {}).edits) || {};
   S.L.forEach(function (o) {
     o._newL = !!(!o.hidden && o.addedAt && etDate(o.addedAt) >= S.wk0);
     var g = [];
     if (!o._newL && !o.hidden) {
-      if (o.infoAt && etDate(o.infoAt) >= S.wk0) g.push(o.info || "New information");
+      if (o.infoAt && etDate(o.infoAt) >= S.wk0) {
+        var ip = String(o.info || "New information").split(/\s*·\s*/).filter(function (x) { return x && !INFO_SKIP.test(x); });
+        if (ip.length) g.push(ip.join(" · "));
+      }
       INFO_F.forEach(function (f) { var e = o._ed && o._ed[f]; if (e && e.at && etDate(e.at) >= S.wk0 && g.indexOf(INFO_L[f]) < 0) g.push(INFO_L[f]); });
       var re = recEds["r/" + o.id];
-      if (re && Object.keys(re).some(function (f) { return re[f] && re[f].at && etDate(re[f].at) >= S.wk0; })) g.push("Property record edited");
+      if (re && Object.keys(re).some(function (f) { return !REC_SKIP[f] && re[f] && re[f].at && etDate(re[f].at) >= S.wk0; })) g.push("Property record edited");
     }
     o._gold = g.length ? g.join(" · ") : null;
   });
