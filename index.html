@@ -995,7 +995,7 @@ body.map-moving #vMap .fbar,body.map-moving .mv-side,body.map-moving header,body
   <div class="brand">
     <div class="glyph" title="Greysteel MarketIQ"><svg viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="gqh" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5ac8fa"/><stop offset=".55" stop-color="#0a84ff"/><stop offset="1" stop-color="#5e5ce6"/></linearGradient></defs><rect width="32" height="32" fill="url(#gqh)"/><rect x="8" y="17.5" width="4" height="7.5" rx="2" fill="#fff" opacity=".7"/><rect x="14" y="12.5" width="4" height="12.5" rx="2" fill="#fff" opacity=".88"/><rect x="20" y="7" width="4" height="18" rx="2" fill="#fff"/></svg></div>
     <span class="brand-page" data-brand>MarketIQ</span>
-    <span id="verBadge" title="Page version">v59</span>
+    <span id="verBadge" title="Page version">v60</span>
   </div>
   <nav class="tabs segnav"><span class="seg-ind" id="segInd"></span>
     <button class="tab active" data-view="map" title="Shortcut: 1"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg><span class="tl">Map</span></button>
@@ -2606,7 +2606,9 @@ S.det = null; S.detFull = {}; S.recUnits = {};
 /* ---------------------------------------------------------------- Claude connector snapshot (v58)
    The hap-update Worker's MCP connector (marketiq_* tools) answers from a snapshot this page uploads once derive() and the
    property records are in: statuses, matched sales, caps and the weekly NEW / new-info tags exactly as the page shows them.
-   Uploaded when the data files or records changed, or once a day. Statuses always use the default 180-day shelf life: someone
+   Uploaded when the data files or records changed, or the week turned (v60: D1's free plan allows 100,000 row writes a day and
+   a full upload is ~26,000). The page sends a hash of its sales rows; when the Worker already holds those sales (a listing-only
+   change) it answers reuse_sales and only the listings are sent. Statuses always use the default 180-day shelf life: someone
    with their own shelf setting gets a quiet re-derive at 180 for the build, then their setting back (nothing on screen changes).
    The Worker refuses a snapshot built from older files than it holds. */
 var SNAP_VER = "m1", ACTIVE_SNAP = 180;
@@ -2676,10 +2678,12 @@ async function miqSnapSync() {
     if (keep !== ACTIVE_SNAP) { S.shelf = ACTIVE_SNAP; derive(); }
     try { L = S.L.filter(function (o) { return !o.hidden; }).map(snapL); SA = S.sales.map(snapS); }
     finally { if (keep !== ACTIVE_SNAP) { S.shelf = keep; derive(); } }
-    var b = await apiPost("/marketiq/snapshot/begin", {v: SNAP_VER, nl: L.length, ns: SA.length, files: S.manifest, loaded: S.det.loaded});
+    var sh = null;
+    try { sh = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(SA))))).map(function (x) { return (x < 16 ? "0" : "") + x.toString(16); }).join(""); } catch (e) {}
+    var b = await apiPost("/marketiq/snapshot/begin", {v: SNAP_VER, nl: L.length, ns: SA.length, files: S.manifest, loaded: S.det.loaded, sh: sh});
     if (b.skip) return;
     var send = async function (kind, rows, per) { for (var i = 0; i < rows.length; i += per) await apiPost("/marketiq/snapshot/rows", {gen: b.gen, kind: kind, rows: rows.slice(i, i + per)}); };
-    await send("l", L, 150); await send("s", SA, 400);
+    await send("l", L, 150); if (!b.reuse_sales) await send("s", SA, 400);
     await apiPost("/marketiq/snapshot/commit", {gen: b.gen, meta: {week_start: S.wk0, shelf: ACTIVE_SNAP, added_this_week: S.L.filter(function (o) { return o._newL; }).length, new_info_this_week: S.goldL || 0,
       shelf_note: "statuses use the default 180-day shelf life", last_import: S.newImp ? {at: S.newImp.at, by: String(S.newImp.by || "").split("@")[0], label: S.newImp.label, added: S.newImp.added} : null}});
   } catch (e) { if (window.console) console.warn("MarketIQ connector snapshot:", e.message); }
