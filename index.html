@@ -565,6 +565,12 @@ select.inp,.form select{appearance:none;-webkit-appearance:none;padding-right:26
 @keyframes shine{0%,72%{transform:translateX(-120%)}100%{transform:translateX(120%)}}
 .shelf input{height:24px;border-radius:12px;background:rgba(255,255,255,.95);font-weight:700;color:#3634a3;box-shadow:inset 0 1px 2px rgba(0,0,0,.08);position:relative;z-index:1}
 .shelf em,.shelf span{position:relative;z-index:1}
+/* listed between: the shelf life's companion (a days-ago window), same shape, quieter */
+.agep{display:inline-flex;align-items:center;gap:5px;height:34px;padding:0 10px 0 13px;border-radius:17px;background:rgba(94,92,230,.08);border:1px solid rgba(94,92,230,.35);color:#3634a3;font-size:12.5px;font-weight:600;white-space:nowrap}
+.agep input{width:46px;height:24px;border:none;border-radius:12px;text-align:center;font-weight:700;font-size:13px;color:#3634a3;background:#fff;box-shadow:inset 0 1px 2px rgba(0,0,0,.08);outline:none}
+.agep input::placeholder{font-weight:500;color:#a1a1c6}
+.agep em{font-style:normal;font-weight:400;opacity:.85}
+.agep.on{background:rgba(94,92,230,.16);border-color:#5e5ce6}
 
 /* ---------------- filter bars ---------------- */
 .fbar{background:transparent;border-bottom:1px solid var(--border2);padding:10px 14px;gap:7px 9px}
@@ -995,7 +1001,7 @@ body.map-moving #vMap .fbar,body.map-moving .mv-side,body.map-moving header,body
   <div class="brand">
     <div class="glyph" title="Greysteel MarketIQ"><svg viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="gqh" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5ac8fa"/><stop offset=".55" stop-color="#0a84ff"/><stop offset="1" stop-color="#5e5ce6"/></linearGradient></defs><rect width="32" height="32" fill="url(#gqh)"/><rect x="8" y="17.5" width="4" height="7.5" rx="2" fill="#fff" opacity=".7"/><rect x="14" y="12.5" width="4" height="12.5" rx="2" fill="#fff" opacity=".88"/><rect x="20" y="7" width="4" height="18" rx="2" fill="#fff"/></svg></div>
     <span class="brand-page" data-brand>MarketIQ</span>
-    <span id="verBadge" title="Page version">v60</span>
+    <span id="verBadge" title="Page version">v61</span>
   </div>
   <nav class="tabs segnav"><span class="seg-ind" id="segInd"></span>
     <button class="tab active" data-view="map" title="Shortcut: 1"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg><span class="tl">Map</span></button>
@@ -1598,7 +1604,7 @@ function render(soft) {
    filters, with live counts (like the PBS8 database). Status is per tab: the map starts on what is
    on the market, the table on everything. Shelf life (miq_shelf) decides Active vs Dead. */
 var FB_VIEWS = {map: "l", dash: "l", new: "l", table: "l", sales: "s"};
-function defaultF() { return {q: "", states: {}, within: "", umin: "", umax: "", pmin: "", pmax: "", ppumin: "", ppumax: "", ymin: "", ymax: "", type: "", src: "", firm: "", broker: "", buyer: "", link: ""}; }
+function defaultF() { return {q: "", states: {}, within: "", umin: "", umax: "", pmin: "", pmax: "", ppumin: "", ppumax: "", ymin: "", ymax: "", ago1: "", ago2: "", type: "", src: "", firm: "", broker: "", buyer: "", link: ""}; }
 function saveF() { lsSet("miq_f", S.F); lsSet("miq_st", S.st); }
 function amt(v) {   /* "2.5m", "750k", "$1,200,000" */
   var s = String(v == null ? "" : v).trim().toLowerCase().replace(/[$,\s]/g, ""); if (!s) return null;
@@ -1622,7 +1628,7 @@ function fctx(kind, view) {   /* the filter values, parsed once per render inste
   var F = S.F, st = S.st[view] || {};
   return {F: F, kind: kind, view: view, states: Object.keys(F.states).filter(function (k) { return F.states[k]; }),
     stat: kind === "l" ? Object.keys(st).filter(function (k) { return st[k]; }) : [], w: view !== "new" ? parseNum(F.within) : null, t: today(),
-    umin: parseNum(F.umin), umax: parseNum(F.umax), pmin: amt(F.pmin), pmax: amt(F.pmax), qmin: amt(F.ppumin), qmax: amt(F.ppumax), ymin: parseNum(F.ymin), ymax: parseNum(F.ymax), buyer: applies("buyer", view) ? F.buyer : "", q: F.q ? normAddr(F.q) : ""};
+    umin: parseNum(F.umin), umax: parseNum(F.umax), pmin: amt(F.pmin), pmax: amt(F.pmax), qmin: amt(F.ppumin), qmax: amt(F.ppumax), ymin: parseNum(F.ymin), ymax: parseNum(F.ymax), a1: applies("ago1", view) ? parseNum(F.ago1) : null, a2: applies("ago2", view) ? parseNum(F.ago2) : null, buyer: applies("buyer", view) ? F.buyer : "", q: F.q ? normAddr(F.q) : ""};
 }
 function failMask(r, c) {
   var F = c.F, kind = c.kind, v = fv(r, kind), m = 0;
@@ -1633,6 +1639,10 @@ function failMask(r, c) {
   if (F.broker && v.broker !== F.broker) m |= 8;
   if (c.buyer && v.buyer.indexOf(c.buyer) < 0) m |= 32;
   if (c.w != null) { var d = days(v.date, c.t); if (d == null || d > c.w) return m | 16; }
+  if (c.a1 != null || c.a2 != null) {   /* listed between X and Y days ago (either order; one end left open = no limit that side) */
+    var lo = c.a1, hi = c.a2; if (lo != null && hi != null && lo > hi) { lo = c.a2; hi = c.a1; }
+    if (!inRange(days(v.date, c.t), lo, hi)) return m | 16;
+  }
   if (!inRange(v.units, c.umin, c.umax) || !inRange(v.price, c.pmin, c.pmax) || !inRange(v.ppu, c.qmin, c.qmax) || !inRange(v.yb, c.ymin, c.ymax)) return m | 16;
   if (kind === "l" && ((F.type === "land" && !v.land) || (F.type === "mf" && v.land) || (F.src === "gs" && !r.gs) || (F.src === "ext" && r.gs))) return m | 16;
   if (kind === "s" && ((F.link === "uc") !== !!r.pending || (F.link === "yes" && !v.linked) || (F.link === "no" && v.linked))) return m | 16;
@@ -1647,6 +1657,7 @@ function pass(r, kind, view, skip) {
 function applies(f, view) {
   var kind = FB_VIEWS[view];
   if (f === "within") return view !== "new" && view !== "dash";
+  if (f === "ago1" || f === "ago2") return kind === "l" && view !== "new" && view !== "dash";
   if (f === "type" || f === "src") return kind === "l";
   if (f === "link") return kind === "s";
   if (f === "buyer") return kind === "s" || view === "table";   /* the map, dashboard and new listings are mostly unsold listings: no buyer */
@@ -1674,6 +1685,7 @@ function buildBar(view) {
   var kind = FB_VIEWS[view], el = $("fb_" + view);
   var h = "";
   if (kind === "l") h += '<label class="shelf" title="Shelf life: how many days a listing counts as on the market after its date on market, when no closing is found. Older listings show as Dead."><span>Shelf life</span><input data-shelf inputmode="numeric"><em>days</em></label>';
+  if (applies("ago1", view)) h += '<label class="agep" data-agep title="Listed between: only listings whose date on market was between these many days ago, e.g. 180 to 365 for the ones that just went past a 180-day shelf life. Leave one box empty for no limit on that side."><span>Listed</span><input data-f="ago1" placeholder="0" inputmode="numeric"><em>to</em><input data-f="ago2" placeholder="any" inputmode="numeric"><em>days ago</em></label>';
   h += '<input class="inp fq" data-f="q" placeholder="' + (kind === "s" ? "Search address, buyer, seller, broker" : "Search name, address, broker, client") + '">';
   h += '<span class="fg" data-states></span>';
   if (ST_DEFAULT[view]) h += '<div class="ms" data-ms><button class="inp msb"></button><div class="msp"></div></div>';
@@ -1728,6 +1740,7 @@ function syncBar(view) {
     i.classList.toggle("on", !!F[i.dataset.f]);
   });
   var sh = el.querySelector("[data-shelf]"); if (sh && document.activeElement !== sh) sh.value = S.shelf;
+  var ag = el.querySelector("[data-agep]"); if (ag) ag.classList.toggle("on", !!(F.ago1 || F.ago2));
   var cs = {}; rows.forEach(function (r, i) { if (ok(i, "state")) cs[r.state] = (cs[r.state] || 0) + 1; });
   el.querySelector("[data-states]").innerHTML = STATES.filter(function (s) { return rows.some(function (r) { return r.state === s; }); }).map(function (s) {
     return '<button class="chip' + (F.states[s] ? " on" : "") + '" data-st="' + s + '"><i style="background:' + ST_COLOR[s] + '"></i>' + s + ' <span class="muted">' + (cs[s] || 0) + "</span></button>";
