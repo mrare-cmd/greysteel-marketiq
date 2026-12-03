@@ -1001,7 +1001,7 @@ body.map-moving #vMap .fbar,body.map-moving .mv-side,body.map-moving header,body
   <div class="brand">
     <div class="glyph" title="Greysteel MarketIQ"><svg viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="gqh" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5ac8fa"/><stop offset=".55" stop-color="#0a84ff"/><stop offset="1" stop-color="#5e5ce6"/></linearGradient></defs><rect width="32" height="32" fill="url(#gqh)"/><rect x="8" y="17.5" width="4" height="7.5" rx="2" fill="#fff" opacity=".7"/><rect x="14" y="12.5" width="4" height="12.5" rx="2" fill="#fff" opacity=".88"/><rect x="20" y="7" width="4" height="18" rx="2" fill="#fff"/></svg></div>
     <span class="brand-page" data-brand>MarketIQ</span>
-    <span id="verBadge" title="Page version">v61</span>
+    <span id="verBadge" title="Page version">v62</span>
   </div>
   <nav class="tabs segnav"><span class="seg-ind" id="segInd"></span>
     <button class="tab active" data-view="map" title="Shortcut: 1"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg><span class="tl">Map</span></button>
@@ -1339,7 +1339,7 @@ var S = {
   me: null, manifest: {}, raw: {listings: [], sales: [], overlay: {edits: {}, hl: {}}, imports: []},
   L: [], byId: {}, sales: [], saleById: {}, view: "map", drawer: null,
   F: Object.assign(defaultF(), lsGet("miq_f", {})), st: stMigrate(lsGet("miq_st", JSON.parse(JSON.stringify(ST_DEFAULT)))),
-  shelf: lsGet("miq_shelf", 180), layers: lsGet("miq_layers", {listings: 1, sales: 0}),
+  shelf: lsGet("miq_shelf", 180), agoAuto: lsGet("miq_agoauto", {}), layers: lsGet("miq_layers", {listings: 1, sales: 0}),
   tsort: {k: "onMarket", d: -1}, ssort: {k: "date", d: -1}, tp: 0, sp: 0, showHidden: false,
   nl: {per: 14}, dmonths: 24, geo: null,
   dper: lsGet("miq_dper", 365), fmet: lsGet("miq_fmet", "n"), fsort: {k: "tot", d: -1}, asort: {k: "_sd", d: -1}, avcCap: false, avcAsk: false
@@ -1671,12 +1671,30 @@ function activeCount(view) {
   if (view === "map" && _shapes.length) n++;
   return n;
 }
+/* v62: a Listed-between window that reaches past the shelf life turns Dead on in the status filter (anything listed before the
+   shelf life with no closing is Dead by definition, so Active / Under Contract alone shows only hand-set or CoStar under-contract
+   rows). Dead goes back off when the window is cleared or comes back inside the shelf life - unless the person has touched the
+   status list since (S.agoAuto remembers which tabs the rule switched). */
+function agoDead(quiet) {
+  var a = parseNum(S.F.ago1), b = parseNum(S.F.ago2), set = a != null || b != null;
+  var hi = !set ? null : a != null && b != null ? Math.max(a, b) : b != null ? b : Infinity;   /* "366 to (empty)" = no older limit */
+  var past = set && hi > S.shelf, turned = 0;
+  ["map", "table"].forEach(function (v) {
+    var m = S.st[v]; if (!m || !applies("ago1", v)) return;
+    var any = Object.keys(m).some(function (k) { return m[k]; });   /* no statuses picked = all shown, Dead included */
+    if (past && any && !m.Dead) { m.Dead = true; S.agoAuto[v] = 1; turned = 1; }
+    else if (!past && S.agoAuto[v]) { m.Dead = false; delete S.agoAuto[v]; }
+  });
+  lsSet("miq_agoauto", S.agoAuto); saveF();
+  if (turned && !quiet) toast("Dead listings turned on: that window goes past your " + S.shelf + "-day shelf life");
+}
 function onKeys(m) { return Object.keys(m || {}).filter(function (k) { return m[k]; }).sort().join("|"); }
 function clearF(view) {
   var keep = {};
   Object.keys(S.F).forEach(function (k) { if (!applies(k, view)) keep[k] = S.F[k]; });   /* a tab's Clear leaves filters it doesn't show alone */
   S.F = Object.assign(defaultF(), keep);
   if (S.st[view]) S.st[view] = JSON.parse(JSON.stringify(ST_DEFAULT[view]));
+  delete S.agoAuto[view]; agoDead(true);   /* the other tab's auto-Dead goes off too when the window it came from was just cleared */
   if (view === "map") { _shapes = []; drawData(); }
   $("gq").value = "";
   saveF(); S.tp = 0; S.sp = 0; render(true);
@@ -1782,12 +1800,13 @@ function wireBars() {
     if (!i.matches) return;
     if (i.matches(".fbar input[data-f]")) {
       S.F[i.dataset.f] = i.value; saveF();
+      if (i.dataset.f === "ago1" || i.dataset.f === "ago2") { clearTimeout(wireBars._a); wireBars._a = setTimeout(function () { agoDead(); render(true); }, 600); }
       clearTimeout(wireBars._t); wireBars._t = setTimeout(function () { S.tp = 0; S.sp = 0; render(true); }, 220);
     } else if (i.matches(".fbar .cbi")) {
       var bx = i.closest(".cb"); bx._hi = 0; bx.classList.add("open"); cbList(bx);
     } else if (i.matches(".fbar [data-shelf]")) {
       var v = parseInt(i.value, 10);
-      if (v > 0 && v < 5000) { clearTimeout(wireBars._s); wireBars._s = setTimeout(function () { S.shelf = v; lsSet("miq_shelf", v); derive(); render(true); }, 350); }
+      if (v > 0 && v < 5000) { clearTimeout(wireBars._s); wireBars._s = setTimeout(function () { S.shelf = v; lsSet("miq_shelf", v); agoDead(); derive(); render(true); }, 350); }
     }
   });
   document.addEventListener("focusin", function (e) {
@@ -1825,6 +1844,7 @@ function wireBars() {
     if ((b = t.closest(".fbar .msi"))) {
       var m = S.st[S.view] = S.st[S.view] || {};
       if (!b.dataset.sk) S.st[S.view] = {}; else m[b.dataset.sk] = !m[b.dataset.sk];
+      if (S.agoAuto[S.view]) { delete S.agoAuto[S.view]; lsSet("miq_agoauto", S.agoAuto); }   /* their choice from here on */
       saveF(); S.tp = 0; S.sp = 0; return render(true);
     }
     if (!t.closest(".ms")) document.querySelectorAll(".ms.open").forEach(function (x) { x.classList.remove("open"); });
