@@ -565,6 +565,7 @@ select.inp,.form select{appearance:none;-webkit-appearance:none;padding-right:26
 @keyframes shine{0%,72%{transform:translateX(-120%)}100%{transform:translateX(120%)}}
 .shelf input{height:24px;border-radius:12px;background:rgba(255,255,255,.95);font-weight:700;color:#3634a3;box-shadow:inset 0 1px 2px rgba(0,0,0,.08);position:relative;z-index:1}
 .shelf em,.shelf span{position:relative;z-index:1}
+.chip.omc svg{flex:none;margin-right:1px;opacity:.8}
 /* listed between: the shelf life's companion (a days-ago window), same shape, quieter */
 .agep{display:inline-flex;align-items:center;gap:5px;height:34px;padding:0 10px 0 13px;border-radius:17px;background:rgba(94,92,230,.08);border:1px solid rgba(94,92,230,.35);color:#3634a3;font-size:12.5px;font-weight:600;white-space:nowrap}
 .agep input{width:46px;height:24px;border:none;border-radius:12px;text-align:center;font-weight:700;font-size:13px;color:#3634a3;background:#fff;box-shadow:inset 0 1px 2px rgba(0,0,0,.08);outline:none}
@@ -1001,7 +1002,7 @@ body.map-moving #vMap .fbar,body.map-moving .mv-side,body.map-moving header,body
   <div class="brand">
     <div class="glyph" title="Greysteel MarketIQ"><svg viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="gqh" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5ac8fa"/><stop offset=".55" stop-color="#0a84ff"/><stop offset="1" stop-color="#5e5ce6"/></linearGradient></defs><rect width="32" height="32" fill="url(#gqh)"/><rect x="8" y="17.5" width="4" height="7.5" rx="2" fill="#fff" opacity=".7"/><rect x="14" y="12.5" width="4" height="12.5" rx="2" fill="#fff" opacity=".88"/><rect x="20" y="7" width="4" height="18" rx="2" fill="#fff"/></svg></div>
     <span class="brand-page" data-brand>MarketIQ</span>
-    <span id="verBadge" title="Page version">v63</span>
+    <span id="verBadge" title="Page version">v64</span>
   </div>
   <nav class="tabs segnav"><span class="seg-ind" id="segInd"></span>
     <button class="tab active" data-view="map" title="Shortcut: 1"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg><span class="tl">Map</span></button>
@@ -2165,9 +2166,15 @@ function sTip(s) {
     ttRow("Cap (CoStar)", s.cap ? "<b>" + s.cap.toFixed(2) + "%</b>" : "", "capk") + ttRow("Buyer", esc(s.buyer || "")) + ttRow("Seller", esc(s.seller || "")) +
     ttRow("Listing broker", esc([s.brokerAgent, firstCo(s.brokerCo)].filter(Boolean).join(" \u00b7 "))) + "</div></div>";
 }
+/* we hold the OM: a Box link (broker pages, flippingbooks and "N/A" don't count - MarketIQ OM links point to Box) */
+function hasOM(o) { return /(^|\.)box\.com\//i.test(String(o.om || "").replace(/^https?:\/\//i, "")); }
 function renderMap(soft) {
   initMap(); syncBar("map");
   var rows = S.L.filter(function (o) { return pass(o, "l", "map") && (!_shapes.length || (o.geo && inShapes(o.geo))); });
+  /* v64 "OM collected" toggle (Mason): only listings whose OM we hold in Box. Applied before the one-dot-per-building step, so an
+     older listing with the OM still shows when the newer one has none. */
+  var nOm = rows.filter(hasOM).length;
+  if (S.layers.om) rows = rows.filter(hasOM);
   /* one dot per building: a listing that has a newer listing of the same building on the map steps aside (its card lists the others) */
   var onMap = {}; rows.forEach(function (o) { onMap[o.id] = 1; });
   rows = rows.filter(function (o) { return !o._prev.some(function (x) { return onMap[x.id] && (x.onMarket > o.onMarket || (x.onMarket === o.onMarket && x.id > o.id)); }); });
@@ -2197,7 +2204,8 @@ function renderMap(soft) {
     if (c.t === "circle" && document.activeElement !== $("geoRad")) $("geoRad").value = (c.r / 1609.34).toFixed(2).replace(/\.?0+$/, "");
     $("geoN").textContent = rows.length;
   }
-  $("mLayers").innerHTML = chipsHtml([{k: "listings", l: "Listings", c: "#34c759"}, {k: "sales", l: "CoStar sales", c: SALE_C}], S.layers, "mly");
+  $("mLayers").innerHTML = chipsHtml([{k: "listings", l: "Listings", c: "#34c759"}, {k: "sales", l: "CoStar sales", c: SALE_C}], S.layers, "mly") +
+    '<button class="chip mly omc' + (S.layers.om ? " on" : "") + '" data-k="om" title="Only listings whose OM we have collected in Box (' + nOm.toLocaleString() + ' of the listings these filters show)"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M4 1.5h5.2L12.5 4.8v9.7h-8.5z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M9 1.7v3.3h3.3M6 8h4.2M6 10.6h4.2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>OM collected <span class="muted">' + nOm.toLocaleString() + "</span></button>";
   var sm = S.st.map || {};
   $("mLegend").innerHTML = '<div class="t">Listing status</div>' + STATUS.map(function (s) { return '<div class="row' + (!Object.keys(sm).some(function (k) { return sm[k]; }) || sm[s.k] ? "" : " off") + '" data-k="' + s.k + '" title="' + esc(statusDesc(s.k)) + '"><i style="background:' + s.c + '"></i>' + s.k + "</div>"; }).join("") +
     (S.layers.sales ? '<div class="row" style="cursor:default"><i style="background:' + SALE_C + '"></i>CoStar sale, no listing</div>' : "") +
