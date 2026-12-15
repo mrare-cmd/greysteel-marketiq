@@ -1002,7 +1002,7 @@ body.map-moving #vMap .fbar,body.map-moving .mv-side,body.map-moving header,body
   <div class="brand">
     <div class="glyph" title="Greysteel MarketIQ"><svg viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="gqh" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5ac8fa"/><stop offset=".55" stop-color="#0a84ff"/><stop offset="1" stop-color="#5e5ce6"/></linearGradient></defs><rect width="32" height="32" fill="url(#gqh)"/><rect x="8" y="17.5" width="4" height="7.5" rx="2" fill="#fff" opacity=".7"/><rect x="14" y="12.5" width="4" height="12.5" rx="2" fill="#fff" opacity=".88"/><rect x="20" y="7" width="4" height="18" rx="2" fill="#fff"/></svg></div>
     <span class="brand-page" data-brand>MarketIQ</span>
-    <span id="verBadge" title="Page version">v64</span>
+    <span id="verBadge" title="Page version">v65</span>
   </div>
   <nav class="tabs segnav"><span class="seg-ind" id="segInd"></span>
     <button class="tab active" data-view="map" title="Shortcut: 1"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg><span class="tl">Map</span></button>
@@ -2469,7 +2469,7 @@ var TCOLS = [
   {k: "_noiE", l: "T-12 NOI", r: 1, f: mshort, cap: 1}, {k: "_capAsk", l: "Cap @ ask", r: 1, cap: 1, h: function (v) { return v == null ? "" : "<b>" + pct(v, 2) + "</b>"; }},
   {k: "_status", l: "Status"}, {k: "_salePrice", l: "Closed at", r: 1, f: mshort, cl: 1}, {k: "_capClose", l: "Cap @ close", r: 1, cap: 1, cl: 1, h: function (v) { return v == null ? "" : "<b>" + pct(v, 2) + "</b>"; }},
   {k: "_spread", l: "vs. ask", r: 1, h: spr, cl: 1}, {k: "_dtc", l: "Days to close", r: 1, f: n0, cl: 1},
-  {k: "broker", l: "Broker"}, {k: "firm", l: "Firm"}, {k: "om", l: "OM"}, {k: "clientContact", l: "Client"}, {k: "clientCo", l: "Client company"}
+  {k: "firm", l: "Firm"}, {k: "broker", l: "Broker"}, {k: "om", l: "OM"}, {k: "clientContact", l: "Client"}, {k: "clientCo", l: "Client company"}
 ];
 function newLTxt() { return "Added to MarketIQ this week (since Sunday " + fmtDs(S.wk0) + "). Resets every Sunday."; }
 function goldTxt(o) { return "New this week (since Sunday " + fmtDs(S.wk0) + "): " + o._gold + ". Resets every Sunday."; }
