@@ -1002,7 +1002,7 @@ body.map-moving #vMap .fbar,body.map-moving .mv-side,body.map-moving header,body
   <div class="brand">
     <div class="glyph" title="Greysteel MarketIQ"><svg viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="gqh" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5ac8fa"/><stop offset=".55" stop-color="#0a84ff"/><stop offset="1" stop-color="#5e5ce6"/></linearGradient></defs><rect width="32" height="32" fill="url(#gqh)"/><rect x="8" y="17.5" width="4" height="7.5" rx="2" fill="#fff" opacity=".7"/><rect x="14" y="12.5" width="4" height="12.5" rx="2" fill="#fff" opacity=".88"/><rect x="20" y="7" width="4" height="18" rx="2" fill="#fff"/></svg></div>
     <span class="brand-page" data-brand>MarketIQ</span>
-    <span id="verBadge" title="Page version">v65</span>
+    <span id="verBadge" title="Page version">v66</span>
   </div>
   <nav class="tabs segnav"><span class="seg-ind" id="segInd"></span>
     <button class="tab active" data-view="map" title="Shortcut: 1"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg><span class="tl">Map</span></button>
@@ -2159,11 +2159,13 @@ function lTip(o) {
     (prev.length ? ttRow("Other listings", prev.slice(0, 3).map(function (x) { return fmtDs(x.onMarket) + (x.firm || x.brokerCo ? " (" + esc(x.firm || x.brokerCo) + ")" : ""); }).join(", ") + (prev.length > 3 ? " +" + (prev.length - 3) : "")) : "") +
     "</div></div>";
 }
+/* CoStar only has the name on the deed (often a single-purpose LLC or a signer), not the company behind it */
+function recTag(s, f) { return s[f] && s[f + "Rec"] ? '<span class="cs csl" title="Recorded ' + f + ': the name on the deed. CoStar hasn\'t identified the actual ' + f + ' yet; a later CoStar import fills it in.">REC</span>' : ""; }
 function sTip(s) {
   return '<div class="tt"><div class="tt-n">' + esc(s.name || s.address) + '</div><div class="tt-a">' + esc(s.address + ", " + (s.city || "") + " " + s.state) + "</div>" +
     '<div class="tt-p">' + (s._new ? '<span class="pill nwp">NEW</span>' : "") + '<span class="pill purple">CoStar sale \u00b7 no listing</span><span class="pill gray">' + n0(s.units) + " units</span>" + (s.yearBuilt ? '<span class="pill gray">Built ' + s.yearBuilt + "</span>" : "") + "</div>" +
     '<div class="tt-g">' + ttRow("Price", "<b>" + mshort(s.price) + "</b>" + (s._ppu ? " \u00b7 " + mshort(s._ppu) + " / unit" : "")) + ttRow("Sold", fmtD(s.date)) +
-    ttRow("Cap (CoStar)", s.cap ? "<b>" + s.cap.toFixed(2) + "%</b>" : "", "capk") + ttRow("Buyer", esc(s.buyer || "")) + ttRow("Seller", esc(s.seller || "")) +
+    ttRow("Cap (CoStar)", s.cap ? "<b>" + s.cap.toFixed(2) + "%</b>" : "", "capk") + ttRow("Buyer", recTag(s, "buyer") + esc(s.buyer || "")) + ttRow("Seller", recTag(s, "seller") + esc(s.seller || "")) +
     ttRow("Listing broker", esc([s.brokerAgent, firstCo(s.brokerCo)].filter(Boolean).join(" \u00b7 "))) + "</div></div>";
 }
 /* we hold the OM: a Box link (broker pages, flippingbooks and "N/A" don't count - MarketIQ OM links point to Box) */
@@ -2591,6 +2593,7 @@ function renderSales() {
         else if (c.k === "_dtc2") h = v == null ? "" : (s._dtcCS ? '<span class="cs csl" title="CoStar days on market">CS</span>' : "") + n0(v);
         else if (c.k === "_noi") h = v ? mshort(v) : "";
         else if (c.k === "_capA" || c.k === "_capC") h = v == null ? "" : "<b>" + pct(v, 2) + "</b>";
+        else if (c.k === "buyer" || c.k === "seller") h = recTag(s, c.k) + esc(v == null ? "" : v);
         else h = esc(v == null ? "" : v);
         return '<td class="' + (c.r ? "r num" : "") + (c.cap ? " cap" : "") + (c.g ? " gl" : "") + '">' + h + "</td>";
       }).join("") + "</tr>";
@@ -2696,7 +2699,7 @@ function snapS(s) {
   var sum = snapClean({name: s.name && s.name !== s.address ? s.name : null, address: s.address, city: s.city, state: s.state,
     sale_date: s.pending ? null : s.date, under_contract: s.pending ? (s.pendingStatus || "Under Contract") : null,
     price: snapNum(s.price), units: snapNum(s.units), price_per_unit: s._ppu ? Math.round(s._ppu) : null, costar_cap_rate_pct: snapNum(s.cap),
-    buyer: s.buyer, seller: s.seller, listing_broker: [s.brokerCo, s.brokerAgent].filter(Boolean).join(" · "), buyers_broker: s.buyerBroker,
+    buyer: s.buyer, buyer_is_recorded_name_only: s.buyerRec ? true : undefined, seller: s.seller, seller_is_recorded_name_only: s.sellerRec ? true : undefined, listing_broker: [s.brokerCo, s.brokerAgent].filter(Boolean).join(" · "), buyers_broker: s.buyerBroker,
     year_built: snapNum(s.yearBuilt), class: s.bldgClass, building_sf: snapNum(s.sf), costar_asking: snapNum(s.csAsking), costar_days_on_market: snapNum(s.daysOnMkt),
     portfolio: s.portfolio || (s.multiN ? "one of " + s.multiN + " buildings in this CoStar sale (price is CoStar's allocation)" : null), non_market: s.nonArms || null, sale_condition: s.cond,
     listing: o ? snapClean({id: o.id, name: o.name, firm: o.firm || o.brokerCo, on_market: o.onMarket, asking: snapNum(o._ask), greysteel: o.gs ? true : null,
@@ -3408,7 +3411,7 @@ function openSale(id, keep) {
     (s.pending ? "" : s.nonArms ? '<span class="pill orange" style="align-self:center" title="' + esc(s.nonArms) + '">Not a market sale</span><button class="btn sm" id="slMkt">It is a market sale</button>' : '<button class="btn sm" id="slNA" title="Transfer of interest, related parties, merger, refinance into a new entity...: it will not close a listing or count in asked-vs-closed">Not a market sale</button>') + "</div>" +
     '<input class="inp" id="slQ" placeholder="Find a ' + s.state + ' listing to link: name or address" style="width:100%;margin-top:8px"><div class="srch-res" id="slRes"></div></div>';
   h += '<div class="dr-sec"><div class="h">Details</div><div class="kv">' +
-    [["Buyer", s.buyer], ["Seller", s.seller], ["Listing broker", [s.brokerCo, s.brokerAgent].filter(Boolean).join(" · ")], ["Buyer's broker", s.buyerBroker], ["CoStar asking", money(s.csAsking)], ["Sale type", s.saleType], ["Sale condition", s.cond], ["Non-arms-length", s.nonArms], ["Market", s.market], ["Building SF", n0(s.sf)], ["Year built", s.yearBuilt], ["Class", s.bldgClass], ["Affordable", s.affordable], ["CoStar comp", s.compId], ["Source", s.src === "topa" ? "TOPA Tracker comps" : s.src === "loanid" ? "LoanID CoStar export" : /^costar:/.test(s.src || "") ? "CoStar sale comps export (" + s.src.slice(7) + ")" : s.src]]
+    [[s.buyerRec ? "Buyer (recorded)" : "Buyer", s.buyer], [s.sellerRec ? "Seller (recorded)" : "Seller", s.seller], ["Listing broker", [s.brokerCo, s.brokerAgent].filter(Boolean).join(" · ")], ["Buyer's broker", s.buyerBroker], ["CoStar asking", money(s.csAsking)], ["Sale type", s.saleType], ["Sale condition", s.cond], ["Non-arms-length", s.nonArms], ["Market", s.market], ["Building SF", n0(s.sf)], ["Year built", s.yearBuilt], ["Class", s.bldgClass], ["Affordable", s.affordable], ["CoStar comp", s.compId], ["Source", s.src === "topa" ? "TOPA Tracker comps" : s.src === "loanid" ? "LoanID CoStar export" : /^costar:/.test(s.src || "") ? "CoStar sale comps export (" + s.src.slice(7) + ")" : s.src], ["Updated from CoStar", s.upd ? fmtD(s.upd) : ""]]
       .map(function (x) { return '<div class="k">' + x[0] + '</div><div class="v">' + (x[1] ? esc(x[1]) : '<span class="muted">–</span>') + "</div>"; }).join("") + "</div>" +
     (s.notes ? '<div class="small" style="margin-top:10px;line-height:1.5;color:var(--text2)">' + esc(s.notes) + "</div>" : "") + "</div>";
   $("drB").innerHTML = h;
@@ -3681,8 +3684,8 @@ var COSTAR_COLS = {
   status: ["sale status", "status"], compId: ["comp id", "comp #", "sale comp id", "compid"], propId: ["propertyid", "property id", "costar property id"],
   city: ["property city", "city", "portfolio city"], state: ["property state", "state", "portfolio state"], zip: ["property zip code", "zip code", "zip", "postal code", "portfolio zip"],
   sf: ["building sf", "rba", "bldg sf", "gross sf", "sf"], yearBuilt: ["year built", "yr built"], bldgClass: ["building class", "class"],
-  cap: ["actual cap rate", "cap rate"], buyer: ["buyer (true) company", "buyer true company", "true buyer company", "buyer company", "buyer (recorded) company", "recorded buyer", "buyer"],
-  seller: ["seller (true) company", "seller true company", "true seller company", "seller company", "seller (recorded) company", "recorded seller", "seller"],
+  cap: ["actual cap rate", "cap rate"], buyer: ["buyer (true) company", "buyer true company", "true buyer company", "buyer company", "buyer"], buyerR: ["buyer (recorded) company", "recorded buyer"],
+  seller: ["seller (true) company", "seller true company", "true seller company", "seller company", "seller"], sellerR: ["seller (recorded) company", "recorded seller"],
   brokerCo: ["listing broker company", "listing broker"], agentFirst: ["listing broker agent first name"], agentLast: ["listing broker agent last name"],
   buyerBroker: ["buyers broker company", "buyer's broker company", "buyer broker company"], csAsking: ["asking price"], daysOnMkt: ["market time", "days on market"],
   saleType: ["sale type"], portfolio: ["portfolio name", "multi-sale name", "multi sale name"], affordable: ["affordable type"], market: ["market"],
@@ -3721,7 +3724,7 @@ function parseCostar(aoa) {
     var price = sold ? parseNum(get("price")) : null, cap = parseNum(get("cap")), lat = parseNum(get("lat")), lng = parseNum(get("lng")), notes = txt("notes");
     var c = {compId: txt("compId").split(".")[0], propId: txt("propId").split(".")[0], name: txt("name"), address: addr, city: txt("city"), state: (txt("state") || (/,\s*([A-Z]{2})$/.exec(txt("market")) || [])[1] || "DC").toUpperCase().slice(0, 2), zip: txt("zip"),
       date: sold ? date : "", price: price, units: Math.round(units), ppu: price ? Math.round(price / units) : null, sf: parseNum(get("sf")), yearBuilt: parseNum(String(get("yearBuilt")).split(".")[0]),
-      bldgClass: txt("bldgClass"), buyer: txt("buyer"), seller: txt("seller"), brokerCo: txt("brokerCo"), brokerAgent: [txt("agentFirst"), txt("agentLast")].filter(Boolean).join(" "),
+      bldgClass: txt("bldgClass"), buyer: txt("buyer") || txt("buyerR"), buyerRec: !txt("buyer") && txt("buyerR") ? 1 : null, seller: txt("seller") || txt("sellerR"), sellerRec: !txt("seller") && txt("sellerR") ? 1 : null, brokerCo: txt("brokerCo"), brokerAgent: [txt("agentFirst"), txt("agentLast")].filter(Boolean).join(" "),
       buyerBroker: txt("buyerBroker"), csAsking: parseNum(get("csAsking")), daysOnMkt: parseNum(get("daysOnMkt")), cap: cap != null && cap < 1 ? Math.round(cap * 10000) / 100 : cap,
       saleType: txt("saleType"), portfolio: portfolio, affordable: txt("affordable"), market: txt("market"), nonArms: txt("nonArms"),
       cond: txt("cond").split(",").map(function (x) { return x.trim(); }).filter(Boolean).join(", "), notes: notes.length > 600 ? notes.slice(0, 600) + "…" : notes,
@@ -3731,6 +3734,66 @@ function parseCostar(aoa) {
     rows.push(c);
   });
   return {hdr: hdr, map: map, st: st, rows: rows};
+}
+/* A sale already here is brought up to date by a newer export (2026-12-16, Gates of West Bay: CoStar first posted only the recorded
+   buyer, "Justin Shay", then Acento Real Estate Partners; imports skipped it as "already here"). = refresh() / same_sale() in
+   tools/import_costar_xlsx.py: newest export wins, a blank never erases, a true buyer / seller is never replaced by a recorded
+   (deed) one, an older export only fills blanks, and a deal the export lists only part of keeps its price split. */
+var REFRESH_F = ["name", "date", "price", "units", "sf", "yearBuilt", "bldgClass", "buyer", "seller", "brokerCo", "brokerAgent", "buyerBroker", "csAsking", "daysOnMkt", "cap", "saleType", "affordable", "portfolio", "cond", "nonArms", "notes", "propId"];
+var REFRESH_LBL = {name: "name", date: "sale date", price: "price", units: "units", buyer: "buyer", seller: "seller", brokerCo: "listing broker", cap: "cap rate", nonArms: "not a market sale"};
+function keyTxt(v) { return String(v == null ? "" : v).toLowerCase().replace(/[^a-z0-9]/g, ""); }
+function saleAsOf(s) { var m = /^costar:(\d{4}-\d{2}-\d{2})/.exec(s.src || ""), a = m ? m[1] : "2026-08-24"; return s.upd && s.upd > a ? s.upd : a; }
+function saleRefresh(s, x, asof, fill, nfile) {   /* changes s; returns [[field, old, new]] */
+  var same = function (a, b) { return typeof a === "number" && typeof b === "number" ? Math.abs(a - b) < 0.006 : keyTxt(a) === keyTxt(b); }, has = function (v) { return v != null && v !== ""; };
+  fill = fill || asof < saleAsOf(s);
+  var part = (nfile || 1) < (s.multiN || 1), ch = [];
+  REFRESH_F.forEach(function (f) {
+    var v = x[f], old = s[f];
+    if (!has(v) || (f === "name" && /^multi-property sale$/i.test(v))) return;
+    if (f === "buyer" || f === "seller") {
+      var rec = f + "Rec";
+      if (has(old) && x[rec] && !s[rec]) return;
+      if (has(old) && fill && !(s[rec] && !x[rec])) return;
+      if (!same(old, v)) { ch.push([f, old, v]); s[f] = v; }
+      if (x[rec]) s[rec] = 1; else delete s[rec];
+      return;
+    }
+    if (has(old) && (fill || same(old, v) || (part && (f === "price" || f === "units")))) return;
+    if (f === "notes" && has(old) && keyTxt(old).indexOf(keyTxt(v)) === 0) return;   /* the same note, cut at 600: keep the longer copy */
+    ch.push([f, old, v]); s[f] = v;
+  });
+  if (s.price && s.units) s.ppu = Math.round(s.price / s.units);
+  if (!s.nonArms && ch.some(function (c) { return /^(buyer|seller|notes)$/.test(c[0]); })) { var w = naWhy(s); if (w) { s.nonArms = w; ch.push(["nonArms", null, w]); } }
+  if (ch.length && !fill) s.upd = asof;
+  return ch;
+}
+function sameBldg(a, b) { return a.state === b.state && streetCore(streetKey(a.address)) === streetCore(streetKey(b.address)) && partsMatch(addrParts(a.address), addrParts(b.address)); }
+function sameSale(x, sales, file) {   /* the stored sale with x's comp id at the same building; rows at one address are told apart by units */
+  if (!x.compId) return null;
+  var of = function (z) { return !z.pending && String(z.compId || "") === x.compId && sameBldg(x, z); }, eq = function (z) { return keyTxt(z.address) === keyTxt(x.address); };
+  var c = sales.filter(of), n = file.filter(of);
+  if (c.length > 1 || n.length > 1) {
+    var e = c.filter(eq), ne = n.filter(eq); if (!e.length) e = c;
+    if (e.length === 1 && ne.length === 1) return e[0];
+    if (ne.filter(function (z) { return z.units === x.units; }).length > 1) return null;
+    c = e.filter(function (z) { return z.units === x.units; });
+  }
+  return c.length === 1 ? c[0] : null;
+}
+/* apply [{id, x, fill, n}] to a copy of the sales; returns {sales, ch: {id: [[field, old, new]]}} */
+function applyRefresh(sales, upds, asof) {
+  var by = {}, ch = {}, comps = {}; upds.forEach(function (u) { by[u.id] = u; });
+  var out = sales.map(function (s) {
+    var u = by[s.id]; if (!u) return s;
+    var y = Object.assign({}, s), c = saleRefresh(y, u.x, asof, u.fill, u.n); if (!c.length && !!y.buyerRec === !!s.buyerRec && !!y.sellerRec === !!s.sellerRec) return s;
+    if (c.length) { ch[s.id] = c; if (y.compId) comps[y.compId] = 1; }
+    return y;
+  });
+  Object.keys(comps).forEach(function (k) {
+    var g = out.filter(function (y) { return !y.pending && String(y.compId) === k; });
+    if (g.length > 1 && g.length === g[0].multiN && g.every(function (y) { return y.price; })) { var t = sum(g.map(function (y) { return y.price; })); g.forEach(function (y) { if (y.multiTotal !== t) out[out.indexOf(y)] = Object.assign({}, y, {multiTotal: t}); }); }
+  });
+  return {sales: out, ch: ch};
 }
 async function costarPlan(P) {
   var rows = P.rows, inFile = [];
@@ -3767,9 +3830,12 @@ async function costarPlan(P) {
     if (s.propId) (byP[s.propId] = byP[s.propId] || []).push(s);
     var sk = streetCore(streetKey(s.address)); if (sk) (bySt[s.state + "|" + sk] = bySt[s.state + "|" + sk] || []).push(s);
   });
-  var fresh = [], dups = [];
+  var fresh = [], dups = [], upds = [], byC = {}, fileC = {};
+  S.raw.sales.forEach(function (s) { if (!s.pending && s.compId) (byC[s.compId] = byC[s.compId] || []).push(s); });
+  uniq.forEach(function (x) { if (!x.pending && x.compId) (fileC[x.compId] = fileC[x.compId] || []).push(x); });
   uniq.forEach(function (x) {
-    var hit = have[x.id], why = hit ? (x.pending ? "Already here as under contract" : "Already here (same CoStar comp)") : "";
+    var comp = x.pending || !byC[x.compId] ? null : sameSale(x, byC[x.compId], fileC[x.compId]);
+    var hit = comp || have[x.id], why = hit ? (x.pending ? "Already here as under contract" : "Already here (same CoStar comp)") : "";
     if (!hit && x.pending && !x.propId) {   /* trimmed exports (no PropertyID): the same building already under contract here */
       var xpp = addrParts(x.address);
       hit = (bySt[x.state + "|" + streetCore(streetKey(x.address))] || []).find(function (s) { return s.pending && partsMatch(xpp, addrParts(s.address)); });
@@ -3781,7 +3847,9 @@ async function costarPlan(P) {
       hit = (bySt[x.state + "|" + streetCore(streetKey(x.address))] || []).find(function (s) { return !s.pending && s.date && Math.abs(days(s.date, x.date)) <= 14 && partsMatch(xp, addrParts(s.address)); });
       if (hit) why = "Already here (" + hit.address + ", sold " + fmtDs(hit.date) + (hit.price ? " for " + mshort(hit.price) : "") + ")";
     }
-    if (hit) dups.push({c: x, why: why}); else fresh.push(x);
+    if (hit && !x.pending && !hit.pending && (comp || String(hit.compId || "") !== String(x.compId || "")) && !upds.some(function (u) { return u.id === hit.id; }))
+      upds.push({id: hit.id, x: x, fill: !comp, n: (fileC[x.compId] || [x]).length});   /* another comp id for the same sale: only fills blanks */
+    if (hit) dups.push({c: x, why: why, id: hit.id}); else fresh.push(x);
   });
   /* not market sales: buyer = seller, or CoStar's notes say so (exports without the Non-Arms Length column).
      Flagged rows still import, but never close a listing (derive skips nonArms) */
@@ -3801,7 +3869,7 @@ async function costarPlan(P) {
       settles.push({p: s, c: x});
     });
   });
-  return {fresh: fresh, dups: dups, inFile: inFile, settles: settles};
+  return {fresh: fresh, dups: dups, inFile: inFile, settles: settles, upds: upds};
 }
 var NA_RE = /non[- ]?arm'?s?[- ]?length|change in (?:title )?vesting|title vesting|related[- ]part(?:y|ies)|rather than an arm|not an arm|intra[- ]?family|all[- ]stock|entity[- ]level|merger|for no consideration|nominal consideration|quit[- ]?claim/i;
 function naWhy(x) {   /* = tools/import_costar_xlsx.py non_arms_why() */
@@ -3820,6 +3888,8 @@ function importCostar(file) {
       var wb = XLSX.read(new Uint8Array(fr.result), {type: "array", cellDates: true});
       var aoa = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header: 1, raw: true, defval: ""});
       P = parseCostar(aoa); Q = await costarPlan(P);
+      Q.asof = (/(20\d\d-\d\d-\d\d)T/.exec(file.name) || [])[1] || today();   /* the export's own date (CoStar puts it in the file name) */
+      var ap = applyRefresh(S.raw.sales, Q.upds, Q.asof); Q.ch = ap.ch; Q.nUpd = Object.keys(ap.ch).length;
     } catch (e) { return toast("Couldn't read that file: " + e.message, true); }
     var fresh = Q.fresh, sold = fresh.filter(function (c) { return !c.pending; }).length, uc = fresh.length - sold;
     var need = ["address", "date", "price", "units", "status", "compId", "propId", "state", "city", "buyer", "brokerCo", "lat"];
@@ -3834,35 +3904,47 @@ function importCostar(file) {
     openModal('<div class="mh"><div><div class="t">Import CoStar sales</div><div class="s">' + esc(file.name) + "</div></div>" +
       '<button class="dr-x" style="position:static;margin-left:auto" onclick="closeModal()">&times;</button></div><div class="mb">' +
       '<div class="ci-sum"><div><b>' + n0(P.st.read) + "</b><span>rows read</span></div><div class=\"ok\"><b>" + n0(fresh.length) + "</b><span>new" + (uc ? " (" + uc + " under contract)" : "") + "</span></div>" +
-      '<div class="dup"><b>' + n0(Q.dups.length) + "</b><span>already in MarketIQ</span></div><div class=\"dup\"><b>" + n0(Q.inFile.length) + "</b><span>repeats in the file</span></div>" +
-      "<div><b>" + n0(skip) + "</b><span>skipped (" + [P.st.small ? P.st.small + " under 5 units" : "", P.st.summary ? P.st.summary + " portfolio totals" : "", P.st.nodate ? P.st.nodate + " no sale date" : ""].filter(Boolean).join(", ") + ")</span></div></div>" +
+      '<div class="dup"><b>' + n0(Q.dups.length) + "</b><span>already in MarketIQ" + (Q.nUpd ? ", " + n0(Q.nUpd) + " updated" : "") + "</span></div><div class=\"dup\"><b>" + n0(Q.inFile.length) + "</b><span>repeats in the file</span></div>" +
+      "<div><b>" + n0(skip) + "</b><span>skipped" + (skip ? " (" + [P.st.small ? P.st.small + " under 5 units" : "", P.st.summary ? P.st.summary + " portfolio totals" : "", P.st.nodate ? P.st.nodate + " no sale date" : ""].filter(Boolean).join(", ") + ")" : "") + "</span></div></div>" +
       (fresh.some(function (c) { return c.nonArms && !c.pending; }) ? '<div class="ci-note"><b>' + fresh.filter(function (c) { return c.nonArms && !c.pending; }).length + " not market sales</b> (non-arm's-length, merger, related parties): they import, but won't close a listing or count in asked-vs-closed.</div>" : "") +
       (Q.settles.length ? '<div class="ci-note"><b>Closes ' + Q.settles.length + " CoStar under-contract deal" + (Q.settles.length > 1 ? "s" : "") + "</b> already in MarketIQ, so " + (Q.settles.length > 1 ? "they leave" : "it leaves") + " the under-contract list: " +
         Q.settles.map(function (y) { return esc(y.p.address) + " (sold " + fmtDs(y.c.date) + ")"; }).join(", ") + ".</div>" : "") +
+      (Q.nUpd ? updHtml(Q) : "") +
       '<details class="ci-map"><summary>Columns found (' + Object.keys(P.map).length + " of " + P.hdr.filter(Boolean).length + ")</summary><table class=\"ptable\"><tbody>" + mapRows + "</tbody></table>" +
       (other ? '<div class="small muted">Plus ' + other + " more (building SF, year built, class, cap rate, seller, sale condition, notes…).</div>" : "") + "</details>" +
       (fresh.length ? '<div class="ci-h">New sales <span class="small muted">uncheck any you don\'t want</span><label class="small" style="margin-left:auto"><input type="checkbox" id="ciAll" checked> all</label></div>' +
         '<div class="ci-scroll"><table class="ptable"><thead><tr><th></th><th>Property</th><th>St</th><th>Sold</th><th>Price</th><th>Units</th><th>Buyer</th></tr></thead><tbody>' +
-        fresh.map(function (c, i) { return row(c, i, true); }).join("") + "</tbody></table></div>" : '<div class="muted" style="margin:14px 0">Nothing new: every sale in this file is already in MarketIQ.</div>') +
+        fresh.map(function (c, i) { return row(c, i, true); }).join("") + "</tbody></table></div>" : '<div class="muted" style="margin:14px 0">No new sales: every sale in this file is already in MarketIQ.</div>') +
       (dupList.length ? '<details class="ci-map"><summary>Duplicates not added (' + dupList.length + ")</summary><div class=\"ci-scroll\"><table class=\"ptable\"><thead><tr><th></th><th>Property</th><th>St</th><th>Sold</th><th>Price</th><th>Units</th><th>Why</th></tr></thead><tbody>" +
         dupList.map(function (d) { return row(d.c, null).replace(/<td>[^<]*<\/td><\/tr>$/, "<td class=\"small\">" + esc(d.why) + "</td></tr>"); }).join("") + "</tbody></table></div></details>" : "") +
       '</div><div class="mf"><span class="small muted">Sales are matched to listings automatically after import.</span><span class="ml-auto"></span><button class="btn sm" onclick="closeModal()">Cancel</button>' +
-      (fresh.length ? '<button class="btn sm primary" id="cImpGo">Add ' + fresh.length + " sales</button>" : "") + "</div>");
+      (fresh.length || Q.nUpd ? '<button class="btn sm primary" id="cImpGo">' + goTxt(fresh.length) + "</button>" : "") + "</div>");
+    function goTxt(n) { return [n ? "Add " + n + " sale" + (n > 1 ? "s" : "") : "", Q.nUpd ? (n ? "update " : "Update ") + Q.nUpd : ""].filter(Boolean).join(", ") || "Add 0 sales"; }
     var picked = function () { return fresh.filter(function (c, i) { var b = document.querySelector('.ciChk[data-i="' + i + '"]'); return b && b.checked; }); };
-    var upd = function () { var n = picked().length; if ($("cImpGo")) { $("cImpGo").textContent = "Add " + n + " sales"; $("cImpGo").disabled = !n; } };
+    var upd = function () { var n = picked().length; if ($("cImpGo")) { $("cImpGo").textContent = goTxt(n); $("cImpGo").disabled = !n && !Q.nUpd; } };
     document.querySelectorAll(".ciChk").forEach(function (b) { b.onchange = upd; });
     if ($("ciAll")) $("ciAll").onchange = function () { var on = this.checked; document.querySelectorAll(".ciChk").forEach(function (b) { b.checked = on; }); upd(); };
     if ($("cImpGo")) $("cImpGo").onclick = async function () {
-      var go = picked(); if (!go.length) return;
-      this.disabled = true; this.textContent = "Adding…";
+      var go = picked(); if (!go.length && !Q.nUpd) return;
+      this.disabled = true; this.textContent = "Saving…";
       var drop = Q.settles.filter(function (y) { return go.indexOf(y.c) > -1; }).map(function (y) { return y.p.id; });
-      try { await addSales(go, file.name, drop); closeModal(); toast(go.length + " sales added" + (drop.length ? ", " + drop.length + " under-contract deal" + (drop.length > 1 ? "s" : "") + " closed out" : "")); }
+      try { await addSales(go, file.name, drop, Q.upds, Q.asof); closeModal(); toast([go.length ? go.length + " sales added" : "", Q.nUpd ? Q.nUpd + " updated" : ""].filter(Boolean).join(", ") + (drop.length ? ", " + drop.length + " under-contract deal" + (drop.length > 1 ? "s" : "") + " closed out" : "")); }
       catch (e) { toast("Could not import: " + e.message, true); this.disabled = false; upd(); }
     };
   };
   fr.readAsArrayBuffer(file);
 }
-async function addSales(rows, fname, drop) {
+/* what a re-import corrects on sales already here */
+function updHtml(Q) {
+  var by = {}; S.raw.sales.forEach(function (s) { by[s.id] = s; });
+  var val = function (f, v) { return v == null || v === "" ? '<span class="muted">blank</span>' : f === "price" ? mshort(v) : f === "date" ? fmtDs(v) : f === "cap" ? (+v).toFixed(2) + "%" : esc(v); };
+  var big = Object.keys(Q.ch).filter(function (id) { return Q.ch[id].some(function (c) { return REFRESH_LBL[c[0]]; }); }), rest = Q.nUpd - big.length;
+  return '<details class="ci-map"' + (big.length ? " open" : "") + '><summary>Updates to sales already in MarketIQ (' + Q.nUpd + ')</summary><div class="ci-scroll"><table class="ptable"><thead><tr><th>Property</th><th>St</th><th>What CoStar changed</th></tr></thead><tbody>' +
+    big.map(function (id) { var s = by[id]; return "<tr><td>" + esc(s.name && s.name !== s.address ? s.name + " \u00b7 " + s.address : s.address) + "</td><td>" + esc(s.state) + '</td><td class="small" style="white-space:normal">' +
+      Q.ch[id].filter(function (c) { return REFRESH_LBL[c[0]]; }).map(function (c) { return "<b>" + REFRESH_LBL[c[0]] + "</b> " + val(c[0], c[1]) + " \u2192 " + val(c[0], c[2]); }).join("<br>") + "</td></tr>"; }).join("") + "</tbody></table></div>" +
+    (rest ? '<div class="small muted">' + (big.length ? "Plus " : "") + rest + " with smaller details only (notes, class, buyer\u2019s broker, building SF\u2026).</div>" : "") + "</details>";
+}
+async function addSales(rows, fname, drop, upds, asof) {
   var gone = {}; (drop || []).forEach(function (id) { gone[id] = 1; });
   var stamp = new Date().toISOString().replace(/\.\d+Z$/, "Z"), out = [];
   for (var i = 0; i < rows.length; i++) {
@@ -3877,12 +3959,13 @@ async function addSales(rows, fname, drop) {
   for (var attempt = 0; attempt < 3; attempt++) {
     var have = {}; S.raw.sales.forEach(function (s) { have[s.id] = 1; });
     var fresh = out.filter(function (c) { return !have[c.id]; });
-    if (!fresh.length) throw new Error("already here");
-    var all = fresh.concat(S.raw.sales.filter(function (s) { return !gone[s.id]; })).sort(function (a, b) { return a.date < b.date ? 1 : -1; });
-    var imps = S.raw.imports.concat([{at: stamp, by: S.me.email, kind: "sales", label: "CoStar import: " + fname, added: fresh.length, settled: drop && drop.length ? drop : undefined}]);
-    var srcNext = Object.assign({}, S.raw.salesSrc || {}), sk = "costar:" + today(); srcNext[sk] = (srcNext[sk] || 0) + fresh.length;
+    var ap = applyRefresh(S.raw.sales, upds || [], asof || today()), nu = Object.keys(ap.ch).length;
+    if (!fresh.length && !nu) throw new Error("already here");
+    var all = fresh.concat(ap.sales.filter(function (s) { return !gone[s.id]; })).sort(function (a, b) { return a.date < b.date ? 1 : -1; });
+    var imps = S.raw.imports.concat([{at: stamp, by: S.me.email, kind: fresh.length ? "sales" : "sales_update", label: "CoStar import: " + fname, added: fresh.length, updated: nu || undefined, settled: drop && drop.length ? drop : undefined}]);
+    var srcNext = Object.assign({}, S.raw.salesSrc || {}), sk = "costar:" + today(); if (fresh.length) srcNext[sk] = (srcNext[sk] || 0) + fresh.length;
     try {
-      var j = await apiPost("/marketiq/commit", {message: "CoStar import: " + fname + " (" + fresh.length + " sales)", event: "listings:sales_import", files: [
+      var j = await apiPost("/marketiq/commit", {message: "CoStar import: " + fname + " (" + fresh.length + " sales" + (nu ? ", " + nu + " updated" : "") + ")", event: "listings:sales_import", files: [
         {path: "sales.json", content: utf8b64(rowsText("sales", all, {sources: srcNext})), base: S.manifest["sales.json"] || null},
         {path: "imports.json", content: utf8b64(JSON.stringify({imports: imps}, null, 1) + "\n"), base: S.manifest["imports.json"] || null}]});
       Object.assign(S.manifest, j.files); S.raw.sales = all; S.raw.salesSrc = srcNext; S.raw.imports = imps; derive(); render(true); miqSnapSoon();
