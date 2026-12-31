@@ -1002,7 +1002,7 @@ body.map-moving #vMap .fbar,body.map-moving .mv-side,body.map-moving header,body
   <div class="brand">
     <div class="glyph" title="Greysteel MarketIQ"><svg viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="gqh" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5ac8fa"/><stop offset=".55" stop-color="#0a84ff"/><stop offset="1" stop-color="#5e5ce6"/></linearGradient></defs><rect width="32" height="32" fill="url(#gqh)"/><rect x="8" y="17.5" width="4" height="7.5" rx="2" fill="#fff" opacity=".7"/><rect x="14" y="12.5" width="4" height="12.5" rx="2" fill="#fff" opacity=".88"/><rect x="20" y="7" width="4" height="18" rx="2" fill="#fff"/></svg></div>
     <span class="brand-page" data-brand>MarketIQ</span>
-    <span id="verBadge" title="Page version">v66</span>
+    <span id="verBadge" title="Page version">v67</span>
   </div>
   <nav class="tabs segnav"><span class="seg-ind" id="segInd"></span>
     <button class="tab active" data-view="map" title="Shortcut: 1"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg><span class="tl">Map</span></button>
@@ -1524,7 +1524,7 @@ function derive() {
   S.L.forEach(function (o) {
     o._sales.sort(function (a, b) { return a.date < b.date ? -1 : 1; });
     var sp = sum(o._sales.map(function (s) { return s.price; }));
-    o._sale = o._sales.length ? {price: sp || null, date: o._sales[o._sales.length - 1].date, units: sum(o._sales.map(function (s) { return s.units; }))} : null;
+    o._sale = o._sales.length ? {price: sp || null, date: o._sales[o._sales.length - 1].date, units: sum(o._sales.map(function (s) { return s.units; })), id: o._sales.length === 1 ? o._sales[0].id : null, _ed: o._sales.length === 1 ? o._sales[0]._ed : null} : null;
     o._ask = o.asking || null;
     if (!o._ask && o._sales.length === 1 && o._sales[0].csAsking) { o._ask = o._sales[0].csAsking; o._askSrc = "CoStar"; }
     o._remkt = o._sales.some(function (s) { return s._remkt; });
@@ -3070,6 +3070,7 @@ function recEditStart(el) {
     el.textContent = raw || "–"; el.classList.remove("editing"); el.classList.add("saving");
     if (k === "r") saveOps([{t: "set", k: "r/" + o.id, f: f, v: same(v, rGet(d._base || d, f)) ? null : v}], "edit " + f);
     else if (k === "l") { var rl = S.raw.listings.find(function (r) { return r.id === o.id; }) || {}; saveOps([{t: "set", k: "l/" + o.id, f: f, v: same(v, rl[f]) ? null : v}], "edit " + f); }
+    else if (!o._sale || !o._sale.id) { toast("This closing is made up of several sales: change the price on each sale instead", true); return recRefresh(); }
     else { var rs = S.raw.sales.find(function (r) { return r.id === o._sale.id; }) || {}; saveOps([{t: "set", k: "s/" + o._sale.id, f: f, v: same(v, rs[f]) ? null : v}], "edit sale " + f); }
   };
   inp.onkeydown = function (e) {
@@ -3283,7 +3284,7 @@ function openListing(id, keep) {
   /* pricing */
   h += '<div class="dr-sec"><div class="h">Pricing</div><div class="cmpbox">' +
     "<div><div class=l>Asking" + (o._askSrc ? " (CoStar)" : "") + '</div><div class="v num ed" data-f="asking" title="Click to edit the asking price (shared with the team)">' + (o._ask ? mshort(o._ask) : "–") + '</div><div class="s">' + (o._ppu || (o._ask && o.units) ? mshort(o._ask / o.units) + " / unit" : "") + (o._capAsk && !o._sale ? " · " + pct(o._capAsk, 2) + " cap" : "") + "</div></div>" +
-    "<div><div class=l>Closed</div><div class=\"v num\">" + (o._sale ? mshort(o._sale.price) : "–") + '</div><div class="s">' + (o._sale ? fmtD(o._sale.date) + (o._sale.price && o.units ? " · " + mshort(o._sale.price / (o._sale.units || o.units)) + "/u" : "") : "no matched sale") + "</div></div>" +
+    "<div><div class=l>Closed</div>" + (o._sale && o._sale.id ? salePriceV(o._sale) : o._sale ? '<div class="v num" title="Total of ' + o._sales.length + ' CoStar sales; open one below to change its price">' + (mshort(o._sale.price) || "–") + "</div>" : '<div class="v num">–</div>') + '<div class="s">' + (o._sale ? fmtD(o._sale.date) + (o._sale.price && o.units ? " · " + mshort(o._sale.price / (o._sale.units || o.units)) + "/u" : "") : "no matched sale") + "</div></div>" +
     "<div><div class=l>vs. ask</div><div class=\"v num\">" + (spr(o._spread) || "–") + '</div><div class="s">' + (o._dtc != null ? o._dtc + " days to close" : "") + "</div></div></div>" +
     /* closed deals: cap rates get their own row of squares (Mason) */
     (o._sale ? '<div class="cmpbox cmpcap">' +
@@ -3325,7 +3326,8 @@ function openListing(id, keep) {
   /* wire */
   if ($("recBtn")) $("recBtn").onclick = function () { openRec(o.id); };
   $("drH").querySelectorAll("[data-qs]").forEach(function (b) { b.onclick = function () { saveOps([{t: "set", k: "l/" + o.id, f: "status", v: b.dataset.qs || null}], b.dataset.qs ? "status " + b.dataset.qs : "status automatic"); }; });
-  $("drB").querySelectorAll(".v.ed").forEach(function (el) { el.onclick = function (e) { if (e.target.tagName === "A") return; startEdit(el, o); }; });
+  $("drB").querySelectorAll("[data-sp]").forEach(function (el) { el.onclick = function () { editSalePrice(el, function () { openListing(o.id, true); }); }; });
+  $("drB").querySelectorAll(".v.ed[data-f]").forEach(function (el) { el.onclick = function (e) { if (e.target.tagName === "A") return; startEdit(el, o); }; });
   $("pinGo").onclick = async function () {
     var q = $("pinQ").value.trim(); if (!q) return;
     var parts = q.split(",").map(function (x) { return x.trim(); }), st = (parts.length > 2 ? parts[parts.length - 1] : o.state).toUpperCase().slice(0, 2);
@@ -3358,6 +3360,28 @@ function openListing(id, keep) {
     }).join("") + (more ? '<div class="small muted" style="margin-top:6px">Showing 15; type more to narrow it down.</div>' : "") || '<div class="small muted">No CoStar sales match.</div>';
     $("lnkRes").querySelectorAll("[data-lk]").forEach(function (b) { b.onclick = function () { saveOps([{t: "set", k: "s/" + b.dataset.lk, f: "link", v: o.id}], "link"); }; });
   };
+}
+/* the closing price, typed in the listing's or the sale's panel (Mason 12/31: CoStar had 1201 S Charles closed with no price).
+   Saved as the overlay edit s/<sale id> price, like the full-screen record; clearing it goes back to CoStar's price. */
+function salePriceV(s) {
+  var e = s._ed && s._ed.price;
+  return '<div class="v num ed" data-sp="' + s.id + '" title="' + esc(e ? "Entered by " + String(e.by).split("@")[0] + " " + fmtDs(String(e.at).slice(0, 10)) + (e.was ? " (CoStar: " + money(e.was) + ")" : "") + ". Click to change; clear it to go back to CoStar's price." : "Click to enter the closing price (shared with the team)") + '">' +
+    (mshort(s.price) || '<span class="muted" style="font-size:13px;font-weight:500">Add price</span>') + "</div>";
+}
+function editSalePrice(el, back) {
+  if (el.querySelector("input")) return;
+  var id = el.dataset.sp, cur = (S.saleById[id] || {}).price, raw = (S.raw.sales.find(function (r) { return r.id === id; }) || {}).price, init = cur ? Math.round(cur).toLocaleString("en-US") : "";
+  var inp = document.createElement("input"), done = false; inp.inputMode = "decimal"; inp.placeholder = "4.1m"; inp.value = init;
+  el.innerHTML = ""; el.appendChild(inp); inp.focus(); inp.select();
+  var commit = function (save) {
+    if (done) return; done = true;
+    var t = inp.value.trim(); if (!save || t === init) return back();
+    var v = t === "" ? null : amt(t);
+    if (t !== "" && !(v > 0)) { toast("Type a price like 4,100,000 or 4.1m", true); return back(); }
+    saveOps([{t: "set", k: "s/" + id, f: "price", v: v == null || v === raw ? null : Math.round(v)}], "edit sale price");
+  };
+  inp.onkeydown = function (e) { if (e.key === "Enter") commit(true); if (e.key === "Escape") { e.stopPropagation(); commit(false); } };
+  inp.onblur = function () { commit(true); };
 }
 function startEdit(el, o) {
   if (el.querySelector("input,select,textarea")) return;
@@ -3398,7 +3422,7 @@ function openSale(id, keep) {
   var o = s._link, h = "";
   if (s.pending) h += '<div class="warn">CoStar lists this property <b>' + esc((s.pendingStatus || "under contract").toLowerCase()) + "</b>; no closing yet." + (s.csAsking ? " Asking " + mshort(s.csAsking) + "." : "") + (s.daysOnMkt ? " " + s.daysOnMkt + " days on market." : "") +
     (s._ucOf ? ' It marks <a href="#" onclick="openListing(\'' + s._ucOf.id + '\');return false">' + esc(s._ucOf.name) + "</a> Under Contract." : "") + "</div>";
-  h += '<div class="dr-sec"><div class="h">Sale</div><div class="cmpbox"><div><div class=l>Price</div><div class="v num">' + mshort(s.price) + '</div><div class="s">' + (s._ppu ? mshort(s._ppu) + " / unit" : "") + "</div></div><div><div class=l>Date</div><div class=\"v\" style=\"font-size:16px\">" + fmtD(s.date) + '</div><div class="s">' + (s.daysOnMkt ? s.daysOnMkt + " days on market (CoStar)" : "") + "</div></div><div><div class=l>Cap rate</div><div class=\"v num\">" + (s.cap ? s.cap.toFixed(2) + "%" : "–") + '</div><div class="s">' + (s.capPF ? "pro forma " + s.capPF.toFixed(2) + "%" : "actual, CoStar") + "</div></div></div>" +
+  h += '<div class="dr-sec"><div class="h">Sale</div><div class="cmpbox"><div><div class=l>Price</div>' + (s.pending ? '<div class="v num">' + (mshort(s.price) || "–") + "</div>" : salePriceV(s)) + '<div class="s">' + (s._ppu ? mshort(s._ppu) + " / unit" : "") + "</div></div><div><div class=l>Date</div><div class=\"v\" style=\"font-size:16px\">" + fmtD(s.date) + '</div><div class="s">' + (s.daysOnMkt ? s.daysOnMkt + " days on market (CoStar)" : "") + "</div></div><div><div class=l>Cap rate</div><div class=\"v num\">" + (s.cap ? s.cap.toFixed(2) + "%" : "–") + '</div><div class="s">' + (s.capPF ? "pro forma " + s.capPF.toFixed(2) + "%" : "actual, CoStar") + "</div></div></div>" +
     (s.multiN ? '<div class="small muted" style="margin-top:6px">One of ' + s.multiN + " buildings in this CoStar sale; the price is CoStar's allocation (all buildings: " + mshort(s.multiTotal) + ").</div>" : "") + "</div>";
   h += '<div class="dr-sec"><div class="h">Matched listing</div>';
   if (o) h += '<div class="mini"><div class="g"><b>' + esc(o.name) + "</b><div>On market " + fmtD(o.onMarket) + (o._ask ? " · ask " + mshort(o._ask) : "") + " · " + esc(o.firm || o.brokerCo || "") + '</div></div><button class="btn sm" onclick="openListing(\'' + o.id + "')\">Open</button></div>" +
@@ -3415,6 +3439,7 @@ function openSale(id, keep) {
       .map(function (x) { return '<div class="k">' + x[0] + '</div><div class="v">' + (x[1] ? esc(x[1]) : '<span class="muted">–</span>') + "</div>"; }).join("") + "</div>" +
     (s.notes ? '<div class="small" style="margin-top:10px;line-height:1.5;color:var(--text2)">' + esc(s.notes) + "</div>" : "") + "</div>";
   $("drB").innerHTML = h;
+  $("drB").querySelectorAll("[data-sp]").forEach(function (el) { el.onclick = function () { editSalePrice(el, function () { openSale(id, true); }); }; });
   $("drawer").classList.add("open");
   if (!keep && S.view === "sales") renderSales();
   if ($("slNone")) $("slNone").onclick = function () { saveOps([{t: "set", k: "s/" + s.id, f: "link", v: "none"}], "unlink"); };
